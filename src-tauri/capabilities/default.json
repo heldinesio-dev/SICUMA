@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões mínimas: apenas os comandos de diagnóstico da janela principal. Sem acesso a ficheiros, shell ou rede.",
+  "description": "Permissões mínimas: apenas os comandos de diagnóstico e de leitura da janela principal. Sem acesso a ficheiros, shell ou rede.",
   "windows": ["main"],
   "permissions": [
     "allow-obter-estado-sistema",
     "allow-obter-versao-sistema",
-    "allow-testar-comunicacao"
+    "allow-testar-comunicacao",
+    "allow-obter-estado-base-dados",
+    "allow-obter-configuracao"
   ]
 }

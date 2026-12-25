@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-obter-estado-base-dados"
+description = "Enables the obter_estado_base_dados command without any pre-configured scope."
+commands.allow = ["obter_estado_base_dados"]
+
+[[permission]]
+identifier = "deny-obter-estado-base-dados"
+description = "Denies the obter_estado_base_dados command without any pre-configured scope."
+commands.deny = ["obter_estado_base_dados"]

@@ -20,21 +20,47 @@ fn eco(mensagem: &str, simular: Option<&str>) -> Result<EcoComunicacao, ErroApp>
     if cfg!(debug_assertions) {
         match simular {
             None => {}
-            Some("validacao") => return Err(ErroApp::validacao("SIMULADO", "Erro de validação simulado.")),
-            Some("execucao") => return Err(ErroApp::execucao("SIMULADO", "falha de execução simulada")),
-            Some("indisponivel") => return Err(ErroApp::indisponivel("SIMULADO", "Operação indisponível (simulada).")),
-            Some(_) => return Err(ErroApp::validacao("SIMULACAO_DESCONHECIDA", "Tipo de simulação desconhecido.")),
+            Some("validacao") => {
+                return Err(ErroApp::validacao(
+                    "SIMULADO",
+                    "Erro de validação simulado.",
+                ))
+            }
+            Some("execucao") => {
+                return Err(ErroApp::execucao("SIMULADO", "falha de execução simulada"))
+            }
+            Some("indisponivel") => {
+                return Err(ErroApp::indisponivel(
+                    "SIMULADO",
+                    "Operação indisponível (simulada).",
+                ))
+            }
+            Some(_) => {
+                return Err(ErroApp::validacao(
+                    "SIMULACAO_DESCONHECIDA",
+                    "Tipo de simulação desconhecido.",
+                ))
+            }
         }
     }
     let texto = mensagem.trim();
     if texto.is_empty() {
-        return Err(ErroApp::validacao("MENSAGEM_VAZIA", "Indique uma mensagem."));
+        return Err(ErroApp::validacao(
+            "MENSAGEM_VAZIA",
+            "Indique uma mensagem.",
+        ));
     }
     let comprimento = texto.chars().count();
     if comprimento > MAX_MENSAGEM {
-        return Err(ErroApp::validacao("MENSAGEM_LONGA", format!("A mensagem não pode exceder {MAX_MENSAGEM} caracteres.")));
+        return Err(ErroApp::validacao(
+            "MENSAGEM_LONGA",
+            format!("A mensagem não pode exceder {MAX_MENSAGEM} caracteres."),
+        ));
     }
-    Ok(EcoComunicacao { mensagem: texto.to_string(), comprimento })
+    Ok(EcoComunicacao {
+        mensagem: texto.to_string(),
+        comprimento,
+    })
 }
 
 #[tauri::command]
@@ -50,7 +76,10 @@ pub async fn obter_versao_sistema() -> String {
 }
 
 #[tauri::command]
-pub async fn testar_comunicacao(mensagem: String, simular_erro: Option<String>) -> Result<EcoComunicacao, ErroApp> {
+pub async fn testar_comunicacao(
+    mensagem: String,
+    simular_erro: Option<String>,
+) -> Result<EcoComunicacao, ErroApp> {
     registar("IPC: testar_comunicacao"); // o texto recebido não é registado
     eco(&mensagem, simular_erro.as_deref())
 }
@@ -71,7 +100,13 @@ mod testes {
     #[test]
     fn eco_devolve_mensagem_aparada_e_comprimento_em_caracteres() {
         let r = eco("  olá  ", None).unwrap();
-        assert_eq!(r, EcoComunicacao { mensagem: "olá".into(), comprimento: 3 });
+        assert_eq!(
+            r,
+            EcoComunicacao {
+                mensagem: "olá".into(),
+                comprimento: 3
+            }
+        );
     }
 
     #[test]
@@ -87,9 +122,21 @@ mod testes {
         if !cfg!(debug_assertions) {
             return;
         }
-        assert_eq!(eco("x", Some("validacao")).unwrap_err().tipo, TipoErro::Validacao);
-        assert_eq!(eco("x", Some("execucao")).unwrap_err().tipo, TipoErro::Execucao);
-        assert_eq!(eco("x", Some("indisponivel")).unwrap_err().tipo, TipoErro::Indisponivel);
-        assert_eq!(eco("x", Some("outra")).unwrap_err().codigo, "SIMULACAO_DESCONHECIDA");
+        assert_eq!(
+            eco("x", Some("validacao")).unwrap_err().tipo,
+            TipoErro::Validacao
+        );
+        assert_eq!(
+            eco("x", Some("execucao")).unwrap_err().tipo,
+            TipoErro::Execucao
+        );
+        assert_eq!(
+            eco("x", Some("indisponivel")).unwrap_err().tipo,
+            TipoErro::Indisponivel
+        );
+        assert_eq!(
+            eco("x", Some("outra")).unwrap_err().codigo,
+            "SIMULACAO_DESCONHECIDA"
+        );
     }
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-obter-configuracao"
+description = "Enables the obter_configuracao command without any pre-configured scope."
+commands.allow = ["obter_configuracao"]
+
+[[permission]]
+identifier = "deny-obter-configuracao"
+description = "Denies the obter_configuracao command without any pre-configured scope."
+commands.deny = ["obter_configuracao"]

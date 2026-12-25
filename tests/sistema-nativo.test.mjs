@@ -1,7 +1,7 @@
 // Execução: node --test tests/*.test.mjs
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { ErroNativo, obterEstadoSistema, obterVersaoSistema, testarComunicacao } from "../src/js/services/sistema-nativo.js";
+import { ErroNativo, obterEstadoSistema, obterVersaoSistema, testarComunicacao, obterEstadoBaseDados, obterConfiguracao } from "../src/js/services/sistema-nativo.js";
 
 const instalar = (invoke) => { globalThis.__TAURI__ = { core: { invoke } }; };
 afterEach(() => { delete globalThis.__TAURI__; });
@@ -35,4 +35,17 @@ test("falha não estruturada vira erro de comunicação sem expor o detalhe téc
   try {
     await assert.rejects(obterEstadoSistema(), (e) => e.tipo === "comunicacao" && !e.message.includes("/caminho/interno"));
   } finally { console.error = consola; }
+});
+
+test("estado da base de dados e configuração usam os commands de leitura", async () => {
+  const chamadas = [];
+  instalar(async (comando) => { chamadas.push(comando); return comando === "obter_configuracao" ? [{ chave: "cap.codigo", valor: "CAP0001" }] : { disponivel: true }; });
+  assert.deepEqual(await obterEstadoBaseDados(), { disponivel: true });
+  assert.deepEqual(await obterConfiguracao(), [{ chave: "cap.codigo", valor: "CAP0001" }]);
+  assert.deepEqual(chamadas, ["obter_estado_base_dados", "obter_configuracao"]);
+});
+
+test("BD indisponível (erro estruturado do Rust) mantém o tipo e o código", async () => {
+  instalar(async () => { throw { tipo: "indisponivel", codigo: "BD_INDISPONIVEL", mensagem: "A base de dados não está disponível." }; });
+  await assert.rejects(obterConfiguracao(), (e) => e.tipo === "indisponivel" && e.codigo === "BD_INDISPONIVEL");
 });

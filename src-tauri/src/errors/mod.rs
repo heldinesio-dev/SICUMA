@@ -26,7 +26,11 @@ pub struct ErroApp {
 
 impl ErroApp {
     pub fn validacao(codigo: &'static str, mensagem: impl Into<String>) -> Self {
-        Self { tipo: TipoErro::Validacao, codigo, mensagem: mensagem.into() }
+        Self {
+            tipo: TipoErro::Validacao,
+            codigo,
+            mensagem: mensagem.into(),
+        }
     }
 
     /// `detalhe` vai só para o registo de diagnóstico, nunca para o frontend.
@@ -40,7 +44,117 @@ impl ErroApp {
     }
 
     pub fn indisponivel(codigo: &'static str, mensagem: impl Into<String>) -> Self {
-        Self { tipo: TipoErro::Indisponivel, codigo, mensagem: mensagem.into() }
+        Self {
+            tipo: TipoErro::Indisponivel,
+            codigo,
+            mensagem: mensagem.into(),
+        }
+    }
+}
+
+/// Erros internos da base de dados. Nunca chegam ao frontend tal como são: convertem-se em `ErroApp`
+/// (mensagem genérica) e o detalhe fica só no registo, sem caminhos nem dados pessoais.
+#[derive(Debug)]
+pub enum ErroBd {
+    CaminhoInvalido(&'static str),
+    Io(String),
+    /// O ficheiro existe mas não é uma base de dados SQLite.
+    Invalida,
+    /// É uma base de dados SQLite, mas não é do SICUMA.
+    Estranha,
+    VersaoFutura {
+        encontrada: u32,
+        suportada: u32,
+    },
+    Corrompida(String),
+    Migracao {
+        versao: u32,
+        detalhe: String,
+    },
+    Esquema(String),
+    Bloqueada,
+    Sql(String),
+    Validacao {
+        codigo: &'static str,
+        mensagem: String,
+    },
+    Indisponivel,
+}
+
+impl ErroBd {
+    pub fn codigo(&self) -> &'static str {
+        match self {
+            Self::CaminhoInvalido(_) => "BD_CAMINHO_INVALIDO",
+            Self::Io(_) => "BD_ERRO_IO",
+            Self::Invalida => "BD_INVALIDA",
+            Self::Estranha => "BD_ESTRANHA",
+            Self::VersaoFutura { .. } => "BD_VERSAO_FUTURA",
+            Self::Corrompida(_) => "BD_CORROMPIDA",
+            Self::Migracao { .. } => "BD_MIGRACAO",
+            Self::Esquema(_) => "BD_ESQUEMA",
+            Self::Bloqueada => "BD_BLOQUEADA",
+            Self::Sql(_) => "BD_ERRO",
+            Self::Validacao { codigo, .. } => codigo,
+            Self::Indisponivel => "BD_INDISPONIVEL",
+        }
+    }
+}
+
+impl Display for ErroBd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CaminhoInvalido(m) => write!(f, "caminho inválido: {m}"),
+            Self::Io(d) | Self::Corrompida(d) | Self::Esquema(d) | Self::Sql(d) => write!(f, "{d}"),
+            Self::Invalida => write!(f, "o ficheiro não é uma base de dados SQLite"),
+            Self::Estranha => write!(f, "base de dados SQLite que não pertence ao SICUMA"),
+            Self::VersaoFutura {
+                encontrada,
+                suportada,
+            } => {
+                write!(
+                    f,
+                    "esquema v{encontrada} é superior ao suportado (v{suportada})"
+                )
+            }
+            Self::Migracao { versao, detalhe } => write!(f, "migração {versao}: {detalhe}"),
+            Self::Bloqueada => write!(f, "ligação bloqueada ou ocupada"),
+            Self::Validacao { codigo, mensagem } => write!(f, "{codigo}: {mensagem}"),
+            Self::Indisponivel => write!(f, "base de dados indisponível"),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for ErroBd {
+    fn from(e: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode::{DatabaseBusy, DatabaseCorrupt, DatabaseLocked, NotADatabase};
+        match &e {
+            rusqlite::Error::SqliteFailure(f, _) => match f.code {
+                NotADatabase => Self::Invalida,
+                DatabaseCorrupt => Self::Corrompida(e.to_string()),
+                DatabaseBusy | DatabaseLocked => Self::Bloqueada,
+                _ => Self::Sql(e.to_string()),
+            },
+            _ => Self::Sql(e.to_string()),
+        }
+    }
+}
+
+impl From<std::io::Error> for ErroBd {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e.to_string())
+    }
+}
+
+impl From<ErroBd> for ErroApp {
+    fn from(e: ErroBd) -> Self {
+        match e {
+            ErroBd::Validacao { codigo, mensagem } => ErroApp::validacao(codigo, mensagem),
+            ErroBd::Indisponivel => ErroApp::indisponivel(
+                "BD_INDISPONIVEL",
+                "A base de dados não está disponível. Reinicie a aplicação; se persistir, contacte o suporte.",
+            ),
+            outro => ErroApp::execucao(outro.codigo(), &outro),
+        }
     }
 }
 
@@ -65,6 +179,27 @@ mod testes {
     #[test]
     fn serializa_com_tipo_em_snake_case() {
         let json = serde_json::to_string(&ErroApp::indisponivel("C", "m")).unwrap();
-        assert_eq!(json, r#"{"tipo":"indisponivel","codigo":"C","mensagem":"m"}"#);
+        assert_eq!(
+            json,
+            r#"{"tipo":"indisponivel","codigo":"C","mensagem":"m"}"#
+        );
+    }
+
+    #[test]
+    fn erro_bd_converte_para_erro_app_sem_expor_detalhe() {
+        let e: ErroApp = ErroBd::Corrompida("página 7 /caminho/secreto".into()).into();
+        assert_eq!((e.tipo, e.codigo), (TipoErro::Execucao, "BD_CORROMPIDA"));
+        assert!(!e.mensagem.contains("secreto"));
+        let e: ErroApp = ErroBd::Indisponivel.into();
+        assert_eq!(
+            (e.tipo, e.codigo),
+            (TipoErro::Indisponivel, "BD_INDISPONIVEL")
+        );
+        let e: ErroApp = ErroBd::Validacao {
+            codigo: "X",
+            mensagem: "m".into(),
+        }
+        .into();
+        assert_eq!(e.tipo, TipoErro::Validacao);
     }
 }

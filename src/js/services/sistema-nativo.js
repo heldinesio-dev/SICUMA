@@ -38,3 +38,7 @@ export const obterEstadoSistema = () => invocar("obter_estado_sistema");
 export const obterVersaoSistema = () => invocar("obter_versao_sistema");
 /** `simularErro` (validacao | execucao | indisponivel) só tem efeito em builds de desenvolvimento. */
 export const testarComunicacao = (mensagem, { simularErro } = {}) => invocar("testar_comunicacao", { mensagem, simularErro });
+
+/** Estado da base de dados (versão do esquema, integridade, total). Sem caminhos nem dados pessoais. */
+export const obterEstadoBaseDados = () => invocar("obter_estado_base_dados");
+export const obterConfiguracao = () => invocar("obter_configuracao");
