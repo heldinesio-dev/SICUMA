@@ -1,0 +1,56 @@
+/* Comprovativo de Cadastro — A4 vertical, predominantemente branco (adequado a impressão). */
+.comprovativo {
+  --comp-ink: #242424;
+  width: 210mm; height: 297mm; padding: 14mm 16mm 12mm; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 5mm; overflow: hidden;
+  background: #fff; color: var(--comp-ink); font-size: 10.5pt; line-height: 1.4;
+}
+.comp__cab { display: grid; grid-template-columns: 26mm 1fr 26mm; align-items: center; gap: 4mm; }
+.comp__insignia { width: 22mm; height: auto; justify-self: start; }
+.comp__logo { width: 26mm; height: 26mm; justify-self: end; }
+.comp__entidade { text-align: center; }
+.comp__republica { font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.comp__nivel { font-size: 9pt; }
+.comp__filete { height: 3px; background: var(--color-red); box-shadow: 0 4px 0 var(--color-gold); margin-bottom: 4px; }
+.comp__titulo { text-align: center; font-size: 17pt; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.comp__demo { text-align: center; font-size: 8.5pt; font-weight: 700; color: var(--color-red); border: 1px dashed var(--color-red); padding: 1.5mm; }
+.comp__ident { display: grid; grid-template-columns: 1.6fr 1fr 0.8fr; gap: 4mm; padding: 4mm 5mm; border: 1.5px solid var(--comp-ink); border-left: 2.5mm solid var(--color-red); }
+.comp__ident div { display: flex; flex-direction: column; gap: 1mm; }
+.comp__rotulo { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.05em; color: #5f5b53; }
+.comp__ident strong { font-size: 10.5pt; }
+.comp__ident-num strong { font-size: 15pt; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.comp__estado { color: var(--color-red); letter-spacing: 0.05em; }
+.comp__dados { display: grid; grid-template-columns: 34mm 1fr; gap: 6mm; align-items: start; }
+.comp__foto { display: grid; place-items: center; width: 34mm; height: 45mm; overflow: hidden; border: 1px solid var(--comp-ink); outline: 1mm solid var(--color-gold); outline-offset: 0; background: #faf8f2; font-size: 7.5pt; text-align: center; color: #5f5b53; }
+.comp__foto span { padding: 2mm; }
+.comp__foto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.comp__lista { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm 6mm; margin: 0; }
+.comp__campo:first-child { grid-column: 1 / -1; }
+.comp__campo dt { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.04em; color: #5f5b53; }
+.comp__campo dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.comp__declaracao { padding-top: 4mm; border-top: 1px solid #cfc7b6; text-align: justify; }
+.comp__declaracao h3 { font-size: 10pt; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2mm; }
+.comp__declaracao p + p { margin-top: 2mm; }
+.comp__ressalva { font-size: 9pt; color: #4a463f; }
+.comp__rodape { margin-top: auto; display: grid; gap: 1.5mm; padding-top: 3mm; border-top: 3px double var(--comp-ink); font-size: 8.5pt; }
+.comp__assinatura { display: flex; flex-direction: column; align-items: center; width: 70mm; margin: 10mm auto 3mm; font-size: 8.5pt; }
+.comp__linha { display: block; width: 100%; border-top: 1px solid var(--comp-ink); margin-bottom: 1mm; }
+.comp__sicuma { font-weight: 700; }
+
+/* Pré-visualização no ecrã */
+.comp-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
+.comp-barra__nota { margin-right: auto; font-size: var(--text-xs); color: var(--color-text-muted); }
+.comp-barra .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.comp-palco { overflow-x: auto; padding: var(--space-4); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.comp-palco .comprovativo { box-shadow: 0 1px 6px rgba(36, 36, 36, 0.18); }
+
+/* Impressão: apenas o documento, em A4, sem elementos da interface */
+#print-root { display: none; }
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  html, body { background: #fff !important; }
+  body.is-printing > :not(#print-root) { display: none !important; }
+  body.is-printing #print-root { display: block; }
+  #print-root .comprovativo { margin: 0; box-shadow: none; break-inside: avoid; }
+  #print-root, #print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

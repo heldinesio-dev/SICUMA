@@ -1,0 +1,23 @@
+# Dependências
+node_modules/
+
+# Rust / Tauri: compilação e ficheiros gerados (Cargo.lock e package-lock.json devem ser versionados)
+src-tauri/target/
+src-tauri/gen/
+
+# Dados locais da aplicação em desenvolvimento (base de dados e documentos): nunca versionar dados pessoais
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*/doc/
+# Segredos e configuração local
+.env
+.env.*
+.claude/settings.local.json
+
+# Registos e ficheiros do sistema
+*.log
+.DS_Store
+node_modules

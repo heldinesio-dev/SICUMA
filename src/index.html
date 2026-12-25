@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-AO">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>SICUMA</title>
+    <link rel="icon" type="image/png" href="assets/img/icones/favicons/favicon-32x32.png" />
+    <link rel="stylesheet" href="css/base/variables.css" />
+    <link rel="stylesheet" href="css/base/reset.css" />
+    <link rel="stylesheet" href="css/base/typography.css" />
+    <link rel="stylesheet" href="css/base/layout.css" />
+    <link rel="stylesheet" href="css/components/sidebar.css" />
+    <link rel="stylesheet" href="css/components/header.css" />
+    <link rel="stylesheet" href="css/components/cards.css" />
+    <link rel="stylesheet" href="css/components/buttons.css" />
+    <link rel="stylesheet" href="css/components/tables.css" />
+    <link rel="stylesheet" href="css/components/forms.css" />
+    <link rel="stylesheet" href="css/components/comprovativo.css" />
+    <script type="module" src="js/core/app.js"></script>
+  </head>
+  <body>
+    <!-- Sprite de ícones outline: usar com <svg class="icon"><use href="#i-nome" /></svg> -->
+    <svg class="sprite" width="0" height="0" aria-hidden="true">
+      <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6" /></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2 .7 3.5 2.7 3.5 5.6" /></symbol>
+      <symbol id="i-today" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4M12 13v4M10 15h4" /></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+    </svg>
+
+    <div class="app">
+      <aside class="sidebar" aria-label="Navegação principal">
+        <div class="brand">
+          <img class="brand__logo" src="assets/img/icones/sicuma_logo.png" alt="SICUMA" width="112" height="112" />
+          <span class="brand__name">Sistema Interno de Cadastramento</span>
+        </div>
+        <nav class="nav" id="nav">
+          <button class="nav__item" type="button" data-route="dashboard"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg>Painel Principal</button>
+          <button class="nav__item" type="button" data-route="inscricao"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Nova Inscrição</button>
+          <button class="nav__item" type="button" data-route="consulta"><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>Consultar Inscritos</button>
+          <button class="nav__item" type="button" data-route="comprovativos"><svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>Comprovativos</button>
+        </nav>
+        <nav class="nav nav--footer" aria-label="Definições">
+          <button class="nav__item" type="button" data-route="definicoes"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg>Definições</button>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="header">
+          <div>
+            <h1 id="header-title">Painel Principal</h1>
+            <p class="header__description" id="header-description">Resumo da actividade de inscrições.</p>
+          </div>
+          <div class="header__meta">
+            <div class="meta"><span class="meta__label">Data</span><span class="meta__value" id="header-date"></span></div>
+            <div class="meta"><span class="meta__label">CAP</span><span class="meta__value" id="header-cap"></span></div>
+            <div class="profile"><span class="meta__label">Perfil activo</span><span class="profile__role" id="header-role"></span></div>
+          </div>
+        </header>
+        <main class="view" id="view"></main>
+      </div>
+    </div>
+  </body>
+</html>

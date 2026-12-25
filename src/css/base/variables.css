@@ -1,0 +1,42 @@
+/* Identidade visual SICUMA — tema claro permanente (sem variantes escuras). */
+:root {
+  color-scheme: light;
+
+  --color-bg: #f5f0e6;
+  --color-surface: #fffefa;
+  --color-border: #e5ded1;
+  --color-border-strong: #d6cdbb;
+
+  --color-red: #d71920;
+  --color-red-hover: #b5141a;
+  --color-red-soft: #fbe8e8;
+  --color-gold: #f2c500;
+  --color-gold-soft: #fbf1c4;
+
+  --color-text: #242424;
+  --color-text-muted: #6b675f;
+  --color-on-red: #ffffff;
+
+  --font-sans: -apple-system, "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-stat: 2rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+
+  --shadow-sm: 0 1px 2px rgba(36, 36, 36, 0.06);
+  --focus-ring: 0 0 0 3px rgba(215, 25, 32, 0.35);
+
+  --sidebar-width: 264px;
+}

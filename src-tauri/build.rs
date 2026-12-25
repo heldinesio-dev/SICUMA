@@ -1,0 +1,12 @@
+fn main() {
+    // Só os comandos listados aqui existem para o frontend; cada um exige permissão explícita
+    // em capabilities/default.json. Manter sincronizado com commands::COMANDOS (há um teste que verifica).
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+            "obter_estado_sistema",
+            "obter_versao_sistema",
+            "testar_comunicacao",
+        ])),
+    )
+    .expect("falha no tauri-build");
+}

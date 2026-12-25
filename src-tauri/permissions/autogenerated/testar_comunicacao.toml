@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-testar-comunicacao"
+description = "Enables the testar_comunicacao command without any pre-configured scope."
+commands.allow = ["testar_comunicacao"]
+
+[[permission]]
+identifier = "deny-testar-comunicacao"
+description = "Denies the testar_comunicacao command without any pre-configured scope."
+commands.deny = ["testar_comunicacao"]

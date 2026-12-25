@@ -1,0 +1,70 @@
+<div class="consulta">
+  <section id="vista-lista" aria-label="Lista de inscritos">
+    <form class="card toolbar" id="filtros" role="search" novalidate>
+      <div class="field toolbar__search">
+        <label class="field__label" for="termo">Pesquisar</label>
+        <input class="input" type="search" id="termo" autocomplete="off" placeholder="Nome ou número de inscrição" />
+      </div>
+      <fieldset class="field chips">
+        <legend class="field__label">Condição</legend>
+        <div class="chips__group">
+          <label class="chip"><input type="radio" name="condicao" value="todos" checked /><span>Todos</span></label>
+          <label class="chip"><input type="radio" name="condicao" value="estudantes" /><span>Estudantes</span></label>
+          <label class="chip"><input type="radio" name="condicao" value="nao-estudantes" /><span>Não estudantes</span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label class="field__label" for="de">Inscrito de</label>
+        <input class="input" type="date" id="de" />
+      </div>
+      <div class="field">
+        <label class="field__label" for="ate">até</label>
+        <input class="input" type="date" id="ate" />
+      </div>
+      <div class="field">
+        <label class="field__label" for="ordem">Ordenar por</label>
+        <select class="input" id="ordem">
+          <option value="recentes">Data: mais recente</option>
+          <option value="antigos">Data: mais antiga</option>
+        </select>
+      </div>
+      <button class="btn btn--ghost toolbar__limpar" type="button" id="btn-limpar-filtros">Limpar filtros</button>
+    </form>
+
+    <section class="card results" aria-labelledby="res-titulo">
+      <div class="card__header">
+        <h2 id="res-titulo">Resultados <span class="text-muted" id="res-total"></span></h2>
+        <span class="tag">Dados de exemplo</span>
+      </div>
+      <table class="table">
+        <thead><tr><th scope="col">Inscrito</th><th scope="col">N.º de inscrição</th><th scope="col">Data de inscrição</th><th scope="col">Estudante</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
+        <tbody id="res-corpo"></tbody>
+      </table>
+      <p class="results__vazio" id="res-vazio" hidden>Nenhum inscrito encontrado para a pesquisa e os filtros seleccionados.</p>
+      <div class="pager">
+        <button class="btn btn--secondary" type="button" id="pag-anterior">Anterior</button>
+        <span id="pag-info" aria-live="polite"></span>
+        <button class="btn btn--secondary" type="button" id="pag-seguinte">Seguinte</button>
+      </div>
+      <p class="table-note">Dados demonstrativos, sem correspondência com inscrições reais.</p>
+    </section>
+  </section>
+
+  <section id="vista-detalhe" class="detalhe" aria-label="Detalhes do inscrito" hidden></section>
+
+  <dialog id="dlg-protegido" class="dialog" aria-labelledby="dlg-protegido-titulo">
+    <form method="dialog">
+      <h2 id="dlg-protegido-titulo">Acesso protegido</h2>
+      <p>A cópia do BI é um documento sensível. A sua consulta exige autorização e acesso protegido, disponíveis na integração com o Tauri.</p>
+      <p class="text-muted">Nesta fase o documento não pode ser aberto.</p>
+      <div class="dialog__actions"><button class="btn btn--primary" value="fechar">Fechar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-ficha" class="dialog dialog--wide" aria-label="Ficha de inscrição">
+    <div id="dlg-ficha-corpo"></div>
+    <form method="dialog" class="dialog__actions">
+      <button class="btn btn--primary" value="fechar">Fechar</button>
+    </form>
+  </dialog>
+</div>

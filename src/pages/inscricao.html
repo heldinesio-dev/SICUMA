@@ -1,0 +1,135 @@
+<div class="inscricao">
+  <form id="form-cadastro" class="form" novalidate>
+    <p class="form__legend"><span class="req" aria-hidden="true">*</span> Campo obrigatório</p>
+
+    <section class="card form-section" aria-labelledby="sec-a">
+      <div class="form-section__head"><h2 id="sec-a">Dados pessoais</h2><p>Identificação e fotografia do inscrito.</p></div>
+      <div class="form-section__body personal">
+        <div class="photo">
+          <div class="photo__frame" id="foto-frame"><svg class="icon photo__placeholder" aria-hidden="true"><use href="#i-users" /></svg><img id="foto-preview" alt="Pré-visualização da fotografia" hidden /></div>
+          <input class="file-input" type="file" id="fotografia" name="fotografia" accept="image/jpeg,image/png,image/webp" aria-describedby="err-fotografia" />
+          <div class="photo__actions">
+            <button class="btn btn--secondary" type="button" id="foto-escolher">Seleccionar fotografia</button>
+            <button class="btn btn--ghost" type="button" id="foto-remover" hidden>Remover</button>
+          </div>
+          <p class="field__label">Fotografia <span class="req" aria-hidden="true">*</span></p>
+          <p class="field__hint">JPG, PNG ou WebP.</p>
+          <p class="field__error" id="err-fotografia" data-error="fotografia" hidden></p>
+        </div>
+
+        <div class="fields">
+          <div class="field field--wide">
+            <label class="field__label" for="nome">Nome completo <span class="req" aria-hidden="true">*</span></label>
+            <input class="input" type="text" id="nome" name="nome" autocomplete="off" aria-describedby="err-nome" />
+            <p class="field__error" id="err-nome" data-error="nome" hidden></p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="nascimento">Data de nascimento <span class="req" aria-hidden="true">*</span></label>
+            <input class="input" type="date" id="nascimento" name="nascimento" aria-describedby="err-nascimento" />
+            <p class="field__error" id="err-nascimento" data-error="nascimento" hidden></p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="idade">Idade</label>
+            <input class="input input--readonly" type="text" id="idade" readonly tabindex="-1" value="—" aria-describedby="hint-idade" />
+            <p class="field__hint" id="hint-idade">Calculada a partir da data de nascimento.</p>
+          </div>
+          <fieldset class="field field--wide choice" aria-describedby="err-estudante">
+            <legend class="field__label">Condição de estudante <span class="req" aria-hidden="true">*</span></legend>
+            <div class="choice__group">
+              <label class="choice__item"><input type="radio" name="estudante" value="sim" /> Sim</label>
+              <label class="choice__item"><input type="radio" name="estudante" value="nao" /> Não</label>
+            </div>
+            <p class="field__error" id="err-estudante" data-error="estudante" hidden></p>
+          </fieldset>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-section" id="sec-escolar" aria-labelledby="sec-b" hidden>
+      <div class="form-section__head"><h2 id="sec-b">Informação escolar</h2><p>Aplicável apenas a estudantes.</p></div>
+      <div class="form-section__body fields">
+        <div class="field">
+          <label class="field__label" for="classe">Classe escolar <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="classe" name="classe" autocomplete="off" aria-describedby="err-classe" />
+          <p class="field__error" id="err-classe" data-error="classe" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="escola">Escola <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="escola" name="escola" autocomplete="off" aria-describedby="err-escola" />
+          <p class="field__error" id="err-escola" data-error="escola" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-section" aria-labelledby="sec-c">
+      <div class="form-section__head"><h2 id="sec-c">Profissão e residência</h2><p>Preenchimento opcional.</p></div>
+      <div class="form-section__body fields">
+        <div class="field">
+          <label class="field__label" for="profissao">Profissão</label>
+          <input class="input" type="text" id="profissao" name="profissao" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label class="field__label" for="morada">Morada</label>
+          <input class="input" type="text" id="morada" name="morada" autocomplete="off" />
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-section" aria-labelledby="sec-d">
+      <div class="form-section__head"><h2 id="sec-d">Contactos</h2><p>Telefones para contacto com o inscrito.</p></div>
+      <div class="form-section__body fields">
+        <div class="field">
+          <label class="field__label" for="telefone">Telefone principal <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="tel" id="telefone" name="telefone" autocomplete="off" aria-describedby="err-telefone" />
+          <p class="field__error" id="err-telefone" data-error="telefone" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="telefoneAlt">Telefone alternativo</label>
+          <input class="input" type="tel" id="telefoneAlt" name="telefoneAlt" autocomplete="off" aria-describedby="err-telefoneAlt" />
+          <p class="field__error" id="err-telefoneAlt" data-error="telefoneAlt" hidden></p>
+        </div>
+        <div class="field" id="campo-responsavel" hidden>
+          <label class="field__label" for="responsavel">Telefone do responsável <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="tel" id="responsavel" name="responsavel" autocomplete="off" aria-describedby="hint-responsavel err-responsavel" />
+          <p class="field__hint" id="hint-responsavel">Obrigatório para inscritos menores de idade.</p>
+          <p class="field__error" id="err-responsavel" data-error="responsavel" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-section" aria-labelledby="sec-e">
+      <div class="form-section__head"><h2 id="sec-e">Documento de identificação</h2><p>Cópia do Bilhete de Identidade, em PDF. Documento sensível.</p></div>
+      <div class="form-section__body">
+        <input class="file-input" type="file" id="bi" name="bi" accept="application/pdf,.pdf" aria-describedby="err-bi" />
+        <div class="doc">
+          <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>
+          <div class="doc__info">
+            <p class="field__label">Bilhete de Identidade (PDF) <span class="req" aria-hidden="true">*</span></p>
+            <p class="doc__status" id="bi-estado" aria-live="polite">Nenhum ficheiro seleccionado.</p>
+          </div>
+          <button class="btn btn--secondary" type="button" id="bi-escolher">Seleccionar PDF</button>
+          <button class="btn btn--ghost" type="button" id="bi-remover" hidden>Remover</button>
+        </div>
+        <p class="field__error" id="err-bi" data-error="bi" hidden></p>
+      </div>
+    </section>
+
+    <div class="form__actions">
+      <button class="btn btn--secondary" type="button" id="btn-limpar">Limpar formulário</button>
+      <button class="btn btn--primary" type="submit">Cadastrar</button>
+    </div>
+  </form>
+
+  <section id="resultado" class="resultado" hidden aria-live="polite"></section>
+
+  <dialog id="dlg-limpar" class="dialog" aria-labelledby="dlg-limpar-titulo">
+    <form method="dialog">
+      <h2 id="dlg-limpar-titulo">Limpar formulário?</h2>
+      <p class="text-muted">Os dados preenchidos e os ficheiros seleccionados serão removidos.</p>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" value="cancelar">Cancelar</button>
+        <button class="btn btn--primary" value="limpar">Limpar</button>
+      </div>
+    </form>
+  </dialog>
+</div>
