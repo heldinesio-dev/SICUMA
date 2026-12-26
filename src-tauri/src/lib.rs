@@ -1,5 +1,6 @@
 mod commands;
 pub mod database;
+pub mod documentos;
 mod errors;
 mod models;
 

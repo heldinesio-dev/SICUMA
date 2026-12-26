@@ -2580,12 +2580,14 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "sicuma"
 version = "1.0.0"
 dependencies = [
+ "miniz_oxide 0.8.9",
  "rusqlite",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

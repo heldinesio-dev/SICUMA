@@ -16,6 +16,13 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
+# Descompressão Flate das ObjStm e XRef streams do analisador PDF (já na árvore do Tauri).
+miniz_oxide = "0.8"
+
+# Identidade física dos ficheiros em Windows (GetFileInformationByHandleEx / FILE_ID_INFO).
+# A versão 0.61.2 já está na árvore de dependências do Tauri em Windows.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 serde_json = "1"

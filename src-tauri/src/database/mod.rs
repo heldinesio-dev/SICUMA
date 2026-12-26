@@ -24,6 +24,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub struct BaseDados {
     ligacao: Arc<Mutex<Connection>>,
+    /// Raiz de dados canónica, partilhada pela base de dados e pelos documentos (Etapa 03).
+    raiz: Arc<Path>,
 }
 
 /// Estado gerido pelo Tauri. Se a inicialização falhar a aplicação arranca na mesma, com a base
@@ -44,9 +46,17 @@ impl BaseDados {
                 "verificação de integridade falhou após a migração".into(),
             ));
         }
+        // Canonicalizada uma única vez; `database/` já existe, por isso a raiz também.
+        let raiz = std::fs::canonicalize(raiz)?;
         Ok(Self {
             ligacao: Arc::new(Mutex::new(conn)),
+            raiz: Arc::from(raiz),
         })
+    }
+
+    /// Raiz de dados canónica. É a única fonte da localização de `documentos/`.
+    pub fn raiz(&self) -> &Path {
+        &self.raiz
     }
 
     /// Acesso exclusivo à ligação. Um Mutex envenenado (pânico a meio de uma operação) é recusado.
