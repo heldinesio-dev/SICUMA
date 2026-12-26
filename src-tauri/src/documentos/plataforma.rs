@@ -116,3 +116,217 @@ pub fn identidade(f: &File) -> io::Result<Identidade> {
         ficheiro: info.FileId.Identifier,
     })
 }
+
+// ------------------------------------------------------------------ F4: escrita
+
+/// Onde está fisicamente o ficheiro (regra: o SICUMA não guarda documentos em rede).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Armazenamento {
+    /// Local confirmado.
+    Local,
+    /// Remoto confirmado (raiz UNC ou redirector de rede).
+    Remoto,
+    /// Não foi possível determinar com segurança: tratado como não suportado.
+    Indeterminado,
+}
+
+/// O que a consulta `GetFileInformationByHandleEx(FileRemoteProtocolInfo)` devolveu.
+/// Não é uma classificação: só o facto observado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsultaRemota {
+    /// A chamada teve sucesso: o ficheiro está num redirector de rede (SMB, WebDAV, …).
+    Sucesso,
+    /// A chamada falhou com este código de erro do sistema (se disponível).
+    Erro(Option<i32>),
+}
+
+const ERROR_INVALID_PARAMETER: i32 = 87;
+
+/// Classifica o armazenamento do ficheiro aberto `f`, dentro da raiz canónica `raiz`.
+///
+/// Windows: `classificar(raiz, consulta FileRemoteProtocolInfo no handle de f)`.
+/// Unix (só desenvolvimento, `SICUMA_DATA_DIR` em debug): não há detecção; devolve `Local`.
+pub fn armazenamento(f: &File, raiz: &Path) -> Armazenamento {
+    #[cfg(windows)]
+    {
+        classificar(raiz, protocolo_remoto(f))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (f, raiz);
+        Armazenamento::Local
+    }
+}
+
+/// Regras de classificação (Windows), independentes da plataforma para poderem ser testadas.
+///
+/// `raiz` é a raiz de dados canónica (`std::fs::canonicalize`, isto é,
+/// `GetFinalPathNameByHandleW` com `VOLUME_NAME_DOS`): o caminho final real, depois de resolver
+/// unidades mapeadas, `subst`, symlinks e junctions acima da raiz.
+///
+/// 1. Raiz `\\?\UNC\…` ou `\\servidor\…` ⇒ `Remoto` (o caminho final é de rede).
+/// 2. Consulta com sucesso ⇒ `Remoto` (só os redirectores de rede a respondem).
+/// 3. `Local` só com DUAS evidências independentes, ambas obrigatórias:
+///    a) a consulta falhou com `ERROR_INVALID_PARAMETER` (87): o pedido de protocolo remoto não
+///    se aplica ao handle; e
+///    b) o caminho final da raiz tem a forma de letra de unidade `\\?\X:\…` (uma unidade mapeada
+///    ou outro redirector resolve para `\\?\UNC\…`, não para uma letra).
+///
+///    Entre a raiz e o ficheiro não há pontos de montagem nem outros reparse points (F1:
+///    `e_pasta_real`), por isso o ficheiro está no volume do caminho final da raiz.
+/// 4. Tudo o resto (87 sem a evidência b, raiz de dispositivo `\\.\…` ou por GUID de volume,
+///    outros erros, erro sem código) ⇒ `Indeterminado`.
+pub fn classificar(raiz: &Path, consulta: ConsultaRemota) -> Armazenamento {
+    let t = raiz.as_os_str().to_string_lossy();
+    let unc = t.starts_with(r"\\?\UNC\")
+        || (t.starts_with(r"\\") && !t.starts_with(r"\\?\") && !t.starts_with(r"\\.\"));
+    if unc {
+        return Armazenamento::Remoto;
+    }
+    match consulta {
+        ConsultaRemota::Sucesso => Armazenamento::Remoto,
+        ConsultaRemota::Erro(Some(ERROR_INVALID_PARAMETER)) if letra_de_unidade(&t) => {
+            Armazenamento::Local
+        }
+        ConsultaRemota::Erro(_) => Armazenamento::Indeterminado,
+    }
+}
+
+/// `\\?\X:\…` (caminho final canónico numa letra de unidade).
+fn letra_de_unidade(t: &str) -> bool {
+    let b = t.as_bytes();
+    b.len() >= 7
+        && t.starts_with(r"\\?\")
+        && b[4].is_ascii_alphabetic()
+        && b[5] == b':'
+        && b[6] == b'\\'
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)] // 2.ª excepção ao `deny(unsafe_code)` do módulo (Q1); ver SAFETY.
+fn protocolo_remoto(f: &File) -> ConsultaRemota {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileRemoteProtocolInfo, GetFileInformationByHandleEx, FILE_REMOTE_PROTOCOL_INFO,
+    };
+    let mut info = FILE_REMOTE_PROTOCOL_INFO::default();
+    let Ok(tamanho) = u32::try_from(std::mem::size_of::<FILE_REMOTE_PROTOCOL_INFO>()) else {
+        return ConsultaRemota::Erro(None);
+    };
+    // SAFETY:
+    // - `f.as_raw_handle()` é um handle válido e aberto, emprestado de `f` durante toda a
+    //   chamada (não pode ser fechado nem reutilizado entretanto); a API não o guarda.
+    // - `&mut info` aponta para uma `FILE_REMOTE_PROTOCOL_INFO` local, inicializada (`Default`
+    //   = zeros), alinhada e com exactamente `tamanho` bytes, o buffer que a classe
+    //   `FileRemoteProtocolInfo` exige; o ponteiro não sobrevive à chamada nem é partilhado.
+    // - O conteúdo de `info` nunca é lido: só o valor de retorno e o último erro são devolvidos.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            f.as_raw_handle(),
+            FileRemoteProtocolInfo,
+            (&mut info as *mut FILE_REMOTE_PROTOCOL_INFO).cast(),
+            tamanho,
+        )
+    };
+    // Só o facto observado; a decisão é de `classificar` (nunca se presume local aqui).
+    if ok != 0 {
+        ConsultaRemota::Sucesso
+    } else {
+        ConsultaRemota::Erro(io::Error::last_os_error().raw_os_error())
+    }
+}
+
+/// Resultado do sync de uma pasta (U1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SincronizacaoPasta {
+    Feita,
+    /// A plataforma não o permite: registado, e NÃO conta como garantia de persistência.
+    NaoSuportada,
+}
+
+/// Unix: `fsync` da pasta. Windows: abre a pasta com `FILE_FLAG_BACKUP_SEMANTICS` (só `std`) e
+/// faz `FlushFileBuffers`; acesso negado / função ou parâmetro inválido ⇒ `NaoSuportada`.
+pub fn sincronizar_pasta(pasta: &Path) -> io::Result<SincronizacaoPasta> {
+    #[cfg(unix)]
+    {
+        File::open(pasta)?.sync_all()?;
+        Ok(SincronizacaoPasta::Feita)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let nao_suportado = |e: &io::Error| matches!(e.raw_os_error(), Some(1 | 5 | 50 | 87));
+        let aberta = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(pasta);
+        match aberta.and_then(|p| p.sync_all()) {
+            Ok(()) => Ok(SincronizacaoPasta::Feita),
+            Err(e) if nao_suportado(&e) => Ok(SincronizacaoPasta::NaoSuportada),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Erro transitório típico do Windows (antivírus, indexador): violação de partilha (32) ou
+/// acesso negado momentâneo (5). Noutras plataformas não há novas tentativas.
+fn transitorio(e: &io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 5))
+}
+
+/// Remove um ficheiro com até 3 tentativas (50 ms) só para erros transitórios (U2).
+/// Um ficheiro que já não existe não é erro.
+pub fn remover_com_tentativas(caminho: &Path) -> io::Result<()> {
+    let mut tentativa = 1;
+    loop {
+        match fs::remove_file(caminho) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if transitorio(&e) && tentativa < 3 => {
+                tentativa += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Remove `caminho` só se for o ficheiro com a identidade `esperada` (criado por esta operação).
+/// Devolve `true` se removeu ou se já não existia; `false` se a identidade não coincide.
+pub fn remover_se_identico(caminho: &Path, esperada: Identidade) -> io::Result<bool> {
+    let actual = match File::open(caminho) {
+        Ok(f) => identidade(&f)?, // o handle fecha aqui (necessário no Windows antes de remover)
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(e) => return Err(e),
+    };
+    if actual != esperada {
+        return Ok(false);
+    }
+    remover_com_tentativas(caminho)?;
+    Ok(true)
+}
+
+/// O sistema de ficheiros não suporta hard links (FAT/exFAT, alguns volumes de rede).
+pub fn sem_suporte_hard_link(e: &io::Error) -> bool {
+    if e.kind() == io::ErrorKind::Unsupported {
+        return true;
+    }
+    let codigo = e.raw_os_error();
+    #[cfg(windows)]
+    {
+        // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED
+        matches!(codigo, Some(1 | 50))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // EPERM, ENOTSUP
+        matches!(codigo, Some(1 | 45))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        // EPERM, EOPNOTSUPP
+        matches!(codigo, Some(1 | 95))
+    }
+}

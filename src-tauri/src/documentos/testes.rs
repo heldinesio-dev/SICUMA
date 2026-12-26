@@ -243,7 +243,7 @@ fn ficheiro_no_lugar_de_uma_pasta_e_recusado_e_preservado() {
     fs::write(&docs, b"conteudo original").unwrap();
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert_eq!(fs::read(&docs).unwrap(), b"conteudo original");
     fs::remove_file(&docs).unwrap();
@@ -254,7 +254,7 @@ fn ficheiro_no_lugar_de_uma_pasta_e_recusado_e_preservado() {
     fs::write(&alvo, b"outro").unwrap();
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert_eq!(fs::read(&alvo).unwrap(), b"outro");
 }
@@ -272,7 +272,7 @@ fn symlinks_sao_recusados_e_o_destino_fica_intacto() {
     symlink(fora.path(), &docs).unwrap();
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert!(conteudo(fora.path()).is_empty(), "nada criado fora da raiz");
     fs::remove_file(&docs).unwrap();
@@ -281,7 +281,7 @@ fn symlinks_sao_recusados_e_o_destino_fica_intacto() {
     symlink(fora.path().join("nao-existe"), &docs).unwrap();
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert!(!fora.path().join("nao-existe").exists());
     fs::remove_file(&docs).unwrap();
@@ -291,7 +291,7 @@ fn symlinks_sao_recusados_e_o_destino_fica_intacto() {
     symlink(fora.path(), docs.join("CAP0001_2026_00001")).unwrap();
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert!(conteudo(fora.path()).is_empty());
 }
@@ -488,7 +488,7 @@ fn windows_junctions_sao_recusadas_e_o_destino_fica_intacto() {
     assert!(!plataforma::e_pasta_real(&docs).unwrap());
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert!(conteudo(fora.path()).is_empty());
     fs::remove_dir(&docs).unwrap(); // remove a junction, não o destino
@@ -497,7 +497,7 @@ fn windows_junctions_sao_recusadas_e_o_destino_fica_intacto() {
     criar_junction(&docs.join("CAP0001_2026_00001"), fora.path());
     assert_eq!(
         codigo(caminhos::preparar_pasta_inscrito(&bd, &n)),
-        "BD_CAMINHO_INVALIDO"
+        "DOC_CAMINHO_INVALIDO"
     );
     assert!(conteudo(fora.path()).is_empty());
 }
@@ -3345,5 +3345,623 @@ mod pdf_f3 {
                 let _ = analisar_pdf(&b);
             }
         }
+    }
+}
+
+// ================================================================ F4: escrita e compensação
+
+mod escrita_f4 {
+    use super::super::escrita::{guardar, guardar_com, Ganchos, ModoCommit, Ponto};
+    use super::super::plataforma::{self, Armazenamento, Identidade};
+    use super::super::{caminhos, Formato, TipoDocumento};
+    use super::bd_nova;
+    use crate::database::BaseDados;
+    use crate::errors::ErroBd;
+    use rusqlite::Connection;
+    use std::fs;
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    fn fixture(nome: &str) -> Vec<u8> {
+        fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(nome),
+        )
+        .unwrap()
+    }
+
+    fn png() -> Vec<u8> {
+        fixture("imagens/rgb8.png")
+    }
+
+    fn pdf() -> Vec<u8> {
+        fixture("pdf/quartz_texto.pdf")
+    }
+
+    /// Insere um inscrito CAP0001/2026/<seq> e devolve o id.
+    fn inscrito(bd: &BaseDados, seq: u32) -> i64 {
+        bd.com_ligacao(|c| {
+            c.execute(
+                "INSERT INTO inscritos (numero_inscricao, cap_codigo, ano_inscricao, sequencia,
+                     nome_completo, data_nascimento, estudante, telefone_principal,
+                     data_registo, registado_em)
+                 VALUES (?1, 'CAP0001', 2026, ?2, 'Teste', '2000-01-01', 'nao', '900000000',
+                     '2026-01-02', '2026-01-02 10:00:00')",
+                rusqlite::params![format!("CAP0001/2026/{seq:05}"), seq],
+            )?;
+            Ok(c.last_insert_rowid())
+        })
+        .unwrap()
+    }
+
+    fn codigo<T: std::fmt::Debug>(r: Result<T, ErroBd>) -> &'static str {
+        r.map(|_| "OK").unwrap_or_else(|e| e.codigo())
+    }
+
+    fn linhas(bd: &BaseDados) -> i64 {
+        bd.com_ligacao(|c| Ok(c.query_row("SELECT count(*) FROM documentos", [], |r| r.get(0))?))
+            .unwrap()
+    }
+
+    fn integridade_ok(bd: &BaseDados) {
+        let r: String = bd
+            .com_ligacao(|c| Ok(c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(r, "ok");
+        // A ligação ficou utilizável (sem transacção pendurada).
+        bd.com_ligacao(|c| {
+            assert!(c.is_autocommit());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn pasta_do(bd: &BaseDados, seq: u32) -> PathBuf {
+        caminhos::pasta_documentos(bd).join(format!("CAP0001_2026_{seq:05}"))
+    }
+
+    /// Todos os ficheiros debaixo de `documentos/`, com conteúdo e identidade física.
+    fn instantaneo(bd: &BaseDados) -> Vec<(PathBuf, Vec<u8>, Identidade)> {
+        let mut v = Vec::new();
+        let raiz = caminhos::pasta_documentos(bd);
+        if !raiz.exists() {
+            return v;
+        }
+        for p in fs::read_dir(&raiz).unwrap() {
+            let p = p.unwrap().path();
+            if p.is_dir() {
+                for f in fs::read_dir(&p).unwrap() {
+                    let f = f.unwrap().path();
+                    let id = plataforma::identidade(&fs::File::open(&f).unwrap()).unwrap();
+                    v.push((f.clone(), fs::read(&f).unwrap(), id));
+                }
+            }
+        }
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    fn nomes(p: &Path) -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(p)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    // ------------------------------------------------ sucesso
+
+    #[test]
+    fn sucesso_nos_quatro_formatos() {
+        let (_t, bd) = bd_nova();
+        let casos = [
+            (
+                1,
+                TipoDocumento::Fotografia,
+                fixture("imagens/rgb8.jpg"),
+                Formato::Jpg,
+            ),
+            (2, TipoDocumento::Fotografia, png(), Formato::Png),
+            (
+                3,
+                TipoDocumento::Fotografia,
+                fixture("imagens/sem_perdas.webp"),
+                Formato::Webp,
+            ),
+            (1, TipoDocumento::Bi, pdf(), Formato::Pdf),
+        ];
+        for (seq, tipo, bytes, formato) in casos {
+            let id = if tipo == TipoDocumento::Bi {
+                1
+            } else {
+                inscrito(&bd, seq)
+            };
+            let d = guardar(&bd, id, tipo, &bytes).unwrap();
+            assert_eq!(d.formato, formato);
+            assert_eq!(d.tamanho, bytes.len() as u64);
+            let definitivo = pasta_do(&bd, seq).join(&d.nome_arquivo);
+            assert_eq!(
+                fs::read(&definitivo).unwrap(),
+                bytes,
+                "conteúdo igual byte a byte"
+            );
+            let (nome, caminho, fmt, tam): (String, String, String, i64) = bd
+                .com_ligacao(|c| {
+                    Ok(c.query_row(
+                        "SELECT nome_arquivo, caminho_relativo, formato, tamanho_original FROM documentos WHERE id = ?1",
+                        [d.id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(
+                (nome, caminho, fmt, tam as u64),
+                (
+                    d.nome_arquivo.clone(),
+                    d.caminho_relativo.clone(),
+                    formato.extensao().to_string(),
+                    d.tamanho
+                )
+            );
+        }
+        // A pasta do inscrito 1 foi reutilizada pelo BI; nenhum temporário ficou.
+        assert_eq!(
+            nomes(&pasta_do(&bd, 1)),
+            ["ft_cap0001_2026_00001.jpg", "pdf_cap0001_2026_00001.pdf"]
+        );
+        assert_eq!(linhas(&bd), 4);
+        integridade_ok(&bd);
+    }
+
+    // ------------------------------------------------ falhas antes de tocar no disco
+
+    #[test]
+    fn validacao_antes_de_qualquer_efeito() {
+        let (_t, bd) = bd_nova();
+        let id = inscrito(&bd, 1);
+        let mut perigoso =
+            b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /OpenAction << /S /JavaScript >> >>\nendobj\n"
+                .to_vec();
+        perigoso.extend_from_slice(format!("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", perigoso.len()).as_bytes());
+        assert_eq!(
+            codigo(guardar(&bd, id, TipoDocumento::Fotografia, b"nao e imagem")),
+            "DOC_FORMATO_DESCONHECIDO"
+        );
+        assert_eq!(
+            codigo(guardar(&bd, id, TipoDocumento::Bi, &perigoso)),
+            "DOC_PDF_CONTEUDO_ACTIVO"
+        );
+        assert_eq!(
+            codigo(guardar(&bd, id, TipoDocumento::Bi, &png())),
+            "DOC_FORMATO_INCOMPATIVEL"
+        );
+        assert!(
+            !caminhos::pasta_documentos(&bd).exists(),
+            "nada criado no disco"
+        );
+        assert_eq!(linhas(&bd), 0);
+        integridade_ok(&bd);
+    }
+
+    #[test]
+    fn inscrito_inexistente_e_documento_repetido() {
+        let (_t, bd) = bd_nova();
+        assert_eq!(
+            codigo(guardar(&bd, 42, TipoDocumento::Fotografia, &png())),
+            "DOC_INSCRITO_INEXISTENTE"
+        );
+        assert!(!caminhos::pasta_documentos(&bd).exists());
+        let id = inscrito(&bd, 1);
+        guardar(&bd, id, TipoDocumento::Fotografia, &png()).unwrap();
+        let antes = instantaneo(&bd);
+        let outro = fixture("imagens/rgb8.jpg");
+        assert_eq!(
+            codigo(guardar(&bd, id, TipoDocumento::Fotografia, &outro)),
+            "DOC_JA_EXISTE"
+        );
+        assert_eq!(
+            instantaneo(&bd),
+            antes,
+            "o original fica igual (conteúdo e identidade)"
+        );
+        assert_eq!(linhas(&bd), 1);
+        integridade_ok(&bd);
+    }
+
+    #[test]
+    fn conflito_no_disco_nunca_sobrescreve() {
+        let (_t, bd) = bd_nova();
+        let id = inscrito(&bd, 1);
+        let pasta = caminhos::preparar_pasta_inscrito(
+            &bd,
+            &caminhos::NumeroInscricao::analisar("CAP0001/2026/00001").unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            pasta.caminho.join("ft_cap0001_2026_00001.png"),
+            b"preexistente",
+        )
+        .unwrap();
+        let antes = instantaneo(&bd);
+        assert_eq!(
+            codigo(guardar(&bd, id, TipoDocumento::Fotografia, &png())),
+            "DOC_CONFLITO"
+        );
+        assert_eq!(
+            instantaneo(&bd),
+            antes,
+            "ficheiro existente intacto; temporário removido"
+        );
+        assert_eq!(linhas(&bd), 0, "linha revertida");
+        assert!(pasta.caminho.exists(), "pasta pré-existente mantida");
+        integridade_ok(&bd);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pasta_symlink_e_recusada_sem_efeitos() {
+        let (_t, bd) = bd_nova();
+        let fora = tempfile::TempDir::new().unwrap();
+        std::os::unix::fs::symlink(fora.path(), caminhos::pasta_documentos(&bd)).unwrap();
+        let id = inscrito(&bd, 1);
+        assert_eq!(
+            codigo(guardar(&bd, id, TipoDocumento::Fotografia, &png())),
+            "DOC_CAMINHO_INVALIDO"
+        );
+        assert!(nomes(fora.path()).is_empty(), "nada criado fora da raiz");
+        assert_eq!(linhas(&bd), 0);
+        integridade_ok(&bd);
+    }
+
+    // ------------------------------------------------ injecção de falhas
+
+    struct FalhaEm(Ponto);
+    impl Ganchos for FalhaEm {
+        fn em(&self, p: Ponto) -> io::Result<()> {
+            if p == self.0 {
+                Err(io::Error::other("falha injectada"))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn falhas_em_cada_ponto_so_removem_o_que_a_operacao_criou() {
+        for ponto in [
+            Ponto::EscritaTemp,
+            Ponto::EscritaParcial,
+            Ponto::SyncTemp,
+            Ponto::HardLink,
+            Ponto::SyncPasta,
+        ] {
+            let (_t, bd) = bd_nova();
+            // Inscrito 1 com uma fotografia já gravada (pasta pré-existente); inscrito 2 sem nada.
+            let um = inscrito(&bd, 1);
+            let dois = inscrito(&bd, 2);
+            guardar(&bd, um, TipoDocumento::Fotografia, &png()).unwrap();
+            let antes = instantaneo(&bd);
+
+            // a) pasta pré-existente: BI do inscrito 1.
+            let r = guardar_com(&bd, um, TipoDocumento::Bi, &pdf(), &FalhaEm(ponto));
+            assert_eq!(codigo(r), "BD_ERRO_IO", "{ponto:?}");
+            assert_eq!(
+                instantaneo(&bd),
+                antes,
+                "{ponto:?}: documentos existentes intactos"
+            );
+            assert_eq!(
+                nomes(&pasta_do(&bd, 1)),
+                ["ft_cap0001_2026_00001.png"],
+                "{ponto:?}: nada criado"
+            );
+
+            // b) pasta criada nesta operação: é removida.
+            let r = guardar_com(
+                &bd,
+                dois,
+                TipoDocumento::Fotografia,
+                &png(),
+                &FalhaEm(ponto),
+            );
+            assert_eq!(codigo(r), "BD_ERRO_IO", "{ponto:?}");
+            assert!(
+                !pasta_do(&bd, 2).exists(),
+                "{ponto:?}: pasta criada agora removida"
+            );
+            assert_eq!(instantaneo(&bd), antes, "{ponto:?}");
+            assert_eq!(linhas(&bd), 1, "{ponto:?}: só a linha anterior");
+            integridade_ok(&bd);
+        }
+    }
+
+    #[test]
+    fn falha_ao_remover_o_temporario_nao_e_fatal() {
+        let (_t, bd) = bd_nova();
+        let id = inscrito(&bd, 1);
+        let d = guardar_com(
+            &bd,
+            id,
+            TipoDocumento::Fotografia,
+            &png(),
+            &FalhaEm(Ponto::RemoverTemp),
+        )
+        .unwrap();
+        let ficheiros = nomes(&pasta_do(&bd, 1));
+        assert!(ficheiros.contains(&d.nome_arquivo));
+        assert!(
+            ficheiros.iter().any(|n| n.starts_with(".tmp_")),
+            "temporário fica para a verificação (F5)"
+        );
+        assert_eq!(linhas(&bd), 1);
+        integridade_ok(&bd);
+    }
+
+    // ------------------------------------------------ modos de COMMIT
+
+    enum Modo {
+        FkDiferida,
+        Revertido,
+        Incerto,
+        JaComitado,
+    }
+    struct Commit(Modo);
+    impl Ganchos for Commit {
+        fn antes_commit(&self, c: &Connection) -> ModoCommit {
+            match self.0 {
+                // Falha REAL do SQLite: FK diferida violada ⇒ o COMMIT é recusado e a
+                // transacção continua aberta.
+                Modo::FkDiferida => {
+                    c.execute_batch(
+                        "PRAGMA defer_foreign_keys = ON;
+                         INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo,
+                             caminho_relativo, formato, tamanho_original)
+                         VALUES (9999, 'BI', 'pdf_cap0001_2026_09999.pdf',
+                             'CAP0001_2026_09999/pdf_cap0001_2026_09999.pdf', 'pdf', 1);",
+                    )
+                    .unwrap();
+                    ModoCommit::Real
+                }
+                Modo::Revertido => ModoCommit::Revertido,
+                Modo::Incerto => ModoCommit::Incerto,
+                // O COMMIT já aconteceu: o COMMIT da operação falha, mas a linha existe.
+                Modo::JaComitado => {
+                    c.execute_batch("COMMIT").unwrap();
+                    ModoCommit::Real
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn commit_falhado_real_e_revertido_compensam() {
+        for (nome, modo) in [
+            ("FK diferida (real)", Modo::FkDiferida),
+            ("revertido", Modo::Revertido),
+        ] {
+            let (_t, bd) = bd_nova();
+            let um = inscrito(&bd, 1);
+            let dois = inscrito(&bd, 2);
+            guardar(&bd, um, TipoDocumento::Fotografia, &png()).unwrap();
+            let antes = instantaneo(&bd);
+            let r = guardar_com(&bd, dois, TipoDocumento::Fotografia, &png(), &Commit(modo));
+            assert!(r.is_err(), "{nome}");
+            assert!(
+                !pasta_do(&bd, 2).exists(),
+                "{nome}: ficheiro e pasta desta operação removidos"
+            );
+            assert_eq!(instantaneo(&bd), antes, "{nome}: o resto intacto");
+            assert_eq!(linhas(&bd), 1, "{nome}: nenhuma linha nova (nem a da FK)");
+            integridade_ok(&bd);
+        }
+    }
+
+    #[test]
+    fn commit_incerto_nao_apaga_nada() {
+        let (_t, bd) = bd_nova();
+        let id = inscrito(&bd, 1);
+        let r = guardar_com(
+            &bd,
+            id,
+            TipoDocumento::Fotografia,
+            &png(),
+            &Commit(Modo::Incerto),
+        );
+        assert_eq!(codigo(r), "DOC_ESTADO_INCERTO");
+        assert!(
+            pasta_do(&bd, 1).join("ft_cap0001_2026_00001.png").exists(),
+            "na dúvida, o ficheiro fica"
+        );
+        integridade_ok(&bd);
+    }
+
+    #[test]
+    fn commit_com_erro_mas_registado_e_sucesso_efectivo() {
+        let (_t, bd) = bd_nova();
+        let id = inscrito(&bd, 1);
+        let d = guardar_com(
+            &bd,
+            id,
+            TipoDocumento::Fotografia,
+            &png(),
+            &Commit(Modo::JaComitado),
+        )
+        .unwrap();
+        assert!(pasta_do(&bd, 1).join(&d.nome_arquivo).exists());
+        assert_eq!(linhas(&bd), 1);
+        integridade_ok(&bd);
+    }
+
+    // ------------------------------------------------ plataforma (F4)
+
+    #[test]
+    fn plataforma_remocao_e_classificacao() {
+        let t = tempfile::TempDir::new().unwrap();
+        let a = t.path().join("a");
+        let f = plataforma::criar_temporario(&a).unwrap();
+        let id_a = plataforma::identidade(&f).unwrap();
+        drop(f);
+        let b = t.path().join("b");
+        fs::write(&b, b"outro").unwrap();
+        // Identidade diferente: o ficheiro é preservado.
+        assert!(!plataforma::remover_se_identico(&b, id_a).unwrap());
+        assert_eq!(fs::read(&b).unwrap(), b"outro");
+        assert!(plataforma::remover_se_identico(&a, id_a).unwrap());
+        assert!(!a.exists());
+        // Já não existe: não é erro.
+        assert!(plataforma::remover_se_identico(&a, id_a).unwrap());
+        plataforma::remover_com_tentativas(&a).unwrap();
+        // Classificação do erro do hard_link.
+        assert!(plataforma::sem_suporte_hard_link(&io::Error::from(
+            io::ErrorKind::Unsupported
+        )));
+        assert!(!plataforma::sem_suporte_hard_link(&io::Error::from(
+            io::ErrorKind::AlreadyExists
+        )));
+        #[cfg(target_os = "macos")]
+        assert!(plataforma::sem_suporte_hard_link(
+            &io::Error::from_raw_os_error(45)
+        ));
+        // Sync da pasta.
+        assert!(plataforma::sincronizar_pasta(t.path()).is_ok());
+        // Sem detecção em Unix (desenvolvimento): local.
+        #[cfg(not(windows))]
+        assert_eq!(
+            plataforma::armazenamento(&fs::File::open(&b).unwrap(), t.path()),
+            Armazenamento::Local
+        );
+    }
+
+    // ------------------------------------------------ só Windows (corridos na validação Windows)
+
+    /// Regras de classificação (lógica pura, corre em qualquer plataforma). NÃO prova o
+    /// comportamento real da API Windows: isso fica para `windows_armazenamento_*`.
+    #[test]
+    fn classificacao_do_armazenamento() {
+        use super::super::plataforma::{classificar, ConsultaRemota as C};
+        let local = Path::new(r"\\?\C:\Users\x\AppData\Roaming\ao.sicuma.app");
+        let casos: [(&str, &Path, C, Armazenamento); 11] = [
+            (
+                "local confirmado (87 + letra)",
+                local,
+                C::Erro(Some(87)),
+                Armazenamento::Local,
+            ),
+            (
+                "remoto por UNC verbatim",
+                Path::new(r"\\?\UNC\servidor\partilha\x"),
+                C::Erro(Some(87)),
+                Armazenamento::Remoto,
+            ),
+            (
+                "remoto por UNC simples",
+                Path::new(r"\\servidor\partilha\x"),
+                C::Erro(Some(87)),
+                Armazenamento::Remoto,
+            ),
+            (
+                "remoto por FileRemoteProtocolInfo",
+                local,
+                C::Sucesso,
+                Armazenamento::Remoto,
+            ),
+            (
+                "87 com raiz por GUID de volume",
+                Path::new(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\x"),
+                C::Erro(Some(87)),
+                Armazenamento::Indeterminado,
+            ),
+            (
+                "87 com raiz não canónica",
+                Path::new(r"C:\x"),
+                C::Erro(Some(87)),
+                Armazenamento::Indeterminado,
+            ),
+            (
+                "87 com raiz de dispositivo",
+                Path::new(r"\\.\C:\x"),
+                C::Erro(Some(87)),
+                Armazenamento::Indeterminado,
+            ),
+            (
+                "acesso negado (5)",
+                local,
+                C::Erro(Some(5)),
+                Armazenamento::Indeterminado,
+            ),
+            (
+                "função inválida (1)",
+                local,
+                C::Erro(Some(1)),
+                Armazenamento::Indeterminado,
+            ),
+            (
+                "não suportado (50)",
+                local,
+                C::Erro(Some(50)),
+                Armazenamento::Indeterminado,
+            ),
+            (
+                "erro sem código",
+                local,
+                C::Erro(None),
+                Armazenamento::Indeterminado,
+            ),
+        ];
+        for (nome, raiz, consulta, esperado) in casos {
+            assert_eq!(classificar(raiz, consulta), esperado, "{nome}");
+        }
+    }
+
+    /// AGUARDA EXECUÇÃO EM WINDOWS (NTFS local): confirma que a API real produz `Local` (a
+    /// hipótese é o erro 87 com a raiz em `\\?\X:\`) e as raízes UNC.
+    #[cfg(windows)]
+    #[test]
+    fn windows_armazenamento_local_unc_e_indeterminado() {
+        let t = tempfile::TempDir::new().unwrap();
+        let p = t.path().join("x");
+        fs::write(&p, b"x").unwrap();
+        let f = fs::File::open(&p).unwrap();
+        let raiz = fs::canonicalize(t.path()).unwrap();
+        assert_eq!(
+            plataforma::armazenamento(&f, &raiz),
+            Armazenamento::Local,
+            "temporário local (NTFS)"
+        );
+        assert_eq!(
+            plataforma::armazenamento(&f, Path::new(r"\\?\UNC\servidor\partilha")),
+            Armazenamento::Remoto
+        );
+        assert_eq!(
+            plataforma::armazenamento(&f, Path::new(r"\\servidor\partilha")),
+            Armazenamento::Remoto
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_remocao_com_tentativas_e_sync_da_pasta() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let t = tempfile::TempDir::new().unwrap();
+        let p = t.path().join("preso");
+        fs::write(&p, b"x").unwrap();
+        // Aberto sem partilha de remoção: violação de partilha persistente ⇒ erro depois de 3 tentativas.
+        let preso = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&p)
+            .unwrap();
+        let inicio = std::time::Instant::now();
+        assert!(plataforma::remover_com_tentativas(&p).is_err());
+        assert!(
+            inicio.elapsed() >= std::time::Duration::from_millis(100),
+            "duas esperas de 50 ms"
+        );
+        drop(preso);
+        plataforma::remover_com_tentativas(&p).unwrap();
+        let r = plataforma::sincronizar_pasta(t.path()).unwrap();
+        eprintln!("[SICUMA] sync da pasta no Windows: {r:?}");
     }
 }

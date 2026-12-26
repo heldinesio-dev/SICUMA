@@ -79,6 +79,16 @@ pub enum ErroBd {
         mensagem: String,
     },
     Indisponivel,
+    /// Caminho dos documentos recusado (componente que não é pasta real, fora da raiz).
+    DocCaminhoInvalido(&'static str),
+    /// O destino definitivo de um documento já existe no disco (nunca é sobrescrito).
+    DocConflito,
+    /// A raiz de dados está num armazenamento remoto, indeterminado ou sem suporte de hard links.
+    DocFsNaoSuportado(&'static str),
+    /// Não foi possível determinar se a operação ficou registada: nada foi apagado.
+    DocEstadoIncerto(&'static str),
+    /// O ficheiro definitivo não corresponde ao que esta operação escreveu.
+    DocInconsistente(&'static str),
 }
 
 impl ErroBd {
@@ -96,6 +106,11 @@ impl ErroBd {
             Self::Sql(_) => "BD_ERRO",
             Self::Validacao { codigo, .. } => codigo,
             Self::Indisponivel => "BD_INDISPONIVEL",
+            Self::DocCaminhoInvalido(_) => "DOC_CAMINHO_INVALIDO",
+            Self::DocConflito => "DOC_CONFLITO",
+            Self::DocFsNaoSuportado(_) => "DOC_FS_NAO_SUPORTADO",
+            Self::DocEstadoIncerto(_) => "DOC_ESTADO_INCERTO",
+            Self::DocInconsistente(_) => "DOC_INCONSISTENTE",
         }
     }
 }
@@ -120,6 +135,11 @@ impl Display for ErroBd {
             Self::Bloqueada => write!(f, "ligação bloqueada ou ocupada"),
             Self::Validacao { codigo, mensagem } => write!(f, "{codigo}: {mensagem}"),
             Self::Indisponivel => write!(f, "base de dados indisponível"),
+            Self::DocCaminhoInvalido(m) => write!(f, "caminho de documento inválido: {m}"),
+            Self::DocConflito => write!(f, "o ficheiro definitivo do documento já existe"),
+            Self::DocFsNaoSuportado(m) | Self::DocEstadoIncerto(m) | Self::DocInconsistente(m) => {
+                write!(f, "{m}")
+            }
         }
     }
 }
@@ -153,6 +173,22 @@ impl From<ErroBd> for ErroApp {
                 "BD_INDISPONIVEL",
                 "A base de dados não está disponível. Reinicie a aplicação; se persistir, contacte o suporte.",
             ),
+            ErroBd::DocFsNaoSuportado(m) => {
+                registar(&format!("erro DOC_FS_NAO_SUPORTADO: {m}"));
+                ErroApp::indisponivel(
+                    "DOC_FS_NAO_SUPORTADO",
+                    "A pasta de dados do SICUMA está numa localização não suportada (rede ou disco amovível). Contacte o suporte.",
+                )
+            }
+            ErroBd::DocConflito => {
+                registar("erro DOC_CONFLITO: o ficheiro definitivo já existe");
+                ErroApp {
+                    tipo: TipoErro::Execucao,
+                    codigo: "DOC_CONFLITO",
+                    mensagem: "Já existe um ficheiro no lugar deste documento. Contacte o suporte."
+                        .into(),
+                }
+            }
             outro => ErroApp::execucao(outro.codigo(), &outro),
         }
     }

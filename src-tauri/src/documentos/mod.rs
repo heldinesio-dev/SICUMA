@@ -4,12 +4,14 @@
 //! de `BaseDados::raiz()`; o SQLite guarda só os metadados (tabela `documentos`). Nesta etapa não há
 //! Commands: a infraestrutura é usada pelo cadastro e pela consulta em etapas posteriores.
 //!
-//! Código inseguro: o módulo nega `unsafe`. A ÚNICA excepção é `plataforma::identidade` em
-//! Windows (uma chamada Win32 sem equivalente estável na `std`). Não acrescentar outras: qualquer
-//! nova necessidade tem de ser justificada e aprovada antes de alargar esta superfície.
+//! Código inseguro: o módulo nega `unsafe`. As ÚNICAS excepções, ambas em Windows e aprovadas,
+//! são `plataforma::identidade` (U5) e `plataforma::protocolo_remoto` (Q1, F4): chamadas Win32
+//! sem equivalente estável na `std`. Não acrescentar outras: qualquer nova necessidade tem de ser
+//! justificada e aprovada antes de alargar esta superfície.
 #![deny(unsafe_code)]
 
 pub mod caminhos;
+pub mod escrita;
 pub mod imagens;
 pub mod pdf;
 pub mod plataforma;
@@ -21,6 +23,17 @@ mod testes;
 pub const LIMITE_FOTOGRAFIA: u64 = 3 * 1024 * 1024;
 /// 4 MiB: tamanho máximo do BI em PDF (igual ao CHECK da tabela `documentos`).
 pub const LIMITE_BI: u64 = 4 * 1024 * 1024;
+
+/// Documento gravado e registado (resultado de `escrita::guardar`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentoGuardado {
+    pub id: i64,
+    pub tipo: TipoDocumento,
+    pub formato: Formato,
+    pub nome_arquivo: String,
+    pub caminho_relativo: String,
+    pub tamanho: u64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TipoDocumento {

@@ -125,7 +125,7 @@ fn garantir_pasta(caminho: &Path) -> Result<bool, ErroBd> {
         Err(e) => return Err(e.into()),
     };
     if !plataforma::e_pasta_real(caminho)? {
-        return Err(ErroBd::CaminhoInvalido(
+        return Err(ErroBd::DocCaminhoInvalido(
             "componente do caminho dos documentos não é uma pasta real",
         ));
     }
@@ -136,7 +136,7 @@ fn garantir_pasta(caminho: &Path) -> Result<bool, ErroBd> {
 /// ele próprio. Se não for, algum componente foi redireccionado (symlink, junction).
 fn confirmar_contencao(caminho: &Path) -> Result<(), ErroBd> {
     if std::fs::canonicalize(caminho)? != caminho {
-        return Err(ErroBd::CaminhoInvalido(
+        return Err(ErroBd::DocCaminhoInvalido(
             "pasta dos documentos fora da raiz autorizada",
         ));
     }
