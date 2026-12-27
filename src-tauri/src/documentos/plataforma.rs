@@ -330,3 +330,64 @@ pub fn sem_suporte_hard_link(e: &io::Error) -> bool {
         matches!(codigo, Some(1 | 95))
     }
 }
+
+// ------------------------------------------------------------------ F5: leitura
+
+/// `true` só para um ficheiro regular: não é symlink, junction nem outro reparse point.
+pub fn e_ficheiro_real(caminho: &Path) -> io::Result<bool> {
+    let m = fs::symlink_metadata(caminho)?;
+    Ok(m.is_file() && !m.file_type().is_symlink() && !e_reparse_point(&m))
+}
+
+/// Falha de `abrir_sem_seguir`.
+#[derive(Debug)]
+pub enum Abertura {
+    EmFalta,
+    /// Symlink, junction, reparse point, troca durante a abertura ou algo que não é ficheiro.
+    NaoRegular,
+    Io(io::Error),
+}
+
+/// Abre para leitura SEM seguir o último componente.
+/// - Windows: `FILE_FLAG_OPEN_REPARSE_POINT` (só `std`): um reparse point é aberto como tal e
+///   recusado pelos atributos do próprio handle.
+/// - Unix: `lstat` antes e `fstat` do handle depois; o par (dev, ino) tem de ser o mesmo
+///   (detecta a troca por um symlink entre a verificação e a abertura).
+pub fn abrir_sem_seguir(caminho: &Path) -> Result<File, Abertura> {
+    let em_falta = |e: io::Error| {
+        if e.kind() == io::ErrorKind::NotFound {
+            Abertura::EmFalta
+        } else {
+            Abertura::Io(e)
+        }
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let antes = fs::symlink_metadata(caminho).map_err(em_falta)?;
+        if !antes.file_type().is_file() {
+            return Err(Abertura::NaoRegular);
+        }
+        let f = File::open(caminho).map_err(em_falta)?;
+        let depois = f.metadata().map_err(Abertura::Io)?;
+        if !depois.is_file() || (antes.dev(), antes.ino()) != (depois.dev(), depois.ino()) {
+            return Err(Abertura::NaoRegular);
+        }
+        Ok(f)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let f = OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(caminho)
+            .map_err(em_falta)?;
+        let m = f.metadata().map_err(Abertura::Io)?;
+        if m.is_dir() || m.file_type().is_symlink() || e_reparse_point(&m) {
+            return Err(Abertura::NaoRegular);
+        }
+        Ok(f)
+    }
+}

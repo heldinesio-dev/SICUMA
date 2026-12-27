@@ -3965,3 +3965,504 @@ mod escrita_f4 {
         eprintln!("[SICUMA] sync da pasta no Windows: {r:?}");
     }
 }
+
+// ================================================================ F5: leitura e integridade
+
+mod leitura_f5 {
+    use super::super::escrita::guardar;
+    use super::super::integridade::{verificar, Profundidade, TipoAnomalia, LIMITE_ANOMALIAS};
+    use super::super::leitura::ler;
+    use super::super::plataforma::{self, Identidade};
+    use super::super::{caminhos, Formato, TipoDocumento};
+    use super::bd_nova;
+    use crate::database::{connection, BaseDados};
+    use crate::errors::ErroBd;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn fixture(nome: &str) -> Vec<u8> {
+        fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(nome),
+        )
+        .unwrap()
+    }
+
+    fn inscrito(bd: &BaseDados, seq: u32) -> i64 {
+        bd.com_ligacao(|c| {
+            c.execute(
+                "INSERT INTO inscritos (numero_inscricao, cap_codigo, ano_inscricao, sequencia,
+                     nome_completo, data_nascimento, estudante, telefone_principal,
+                     data_registo, registado_em)
+                 VALUES (?1, 'CAP0001', 2026, ?2, 'Teste', '2000-01-01', 'nao', '900000000',
+                     '2026-01-02', '2026-01-02 10:00:00')",
+                rusqlite::params![format!("CAP0001/2026/{seq:05}"), seq],
+            )?;
+            Ok(c.last_insert_rowid())
+        })
+        .unwrap()
+    }
+
+    fn codigo<T: std::fmt::Debug>(r: Result<T, ErroBd>) -> &'static str {
+        r.map(|_| "OK").unwrap_or_else(|e| e.codigo())
+    }
+
+    fn pasta_do(bd: &BaseDados, seq: u32) -> PathBuf {
+        caminhos::pasta_documentos(bd).join(format!("CAP0001_2026_{seq:05}"))
+    }
+
+    /// Inscrito 1 com fotografia (PNG) e BI (PDF Quartz); inscrito 2 com fotografia (JPEG).
+    fn cenario() -> (tempfile::TempDir, BaseDados) {
+        let (t, bd) = bd_nova();
+        let um = inscrito(&bd, 1);
+        let dois = inscrito(&bd, 2);
+        guardar(
+            &bd,
+            um,
+            TipoDocumento::Fotografia,
+            &fixture("imagens/rgb8.png"),
+        )
+        .unwrap();
+        guardar(&bd, um, TipoDocumento::Bi, &fixture("pdf/quartz_texto.pdf")).unwrap();
+        guardar(
+            &bd,
+            dois,
+            TipoDocumento::Fotografia,
+            &fixture("imagens/rgb8.jpg"),
+        )
+        .unwrap();
+        (t, bd)
+    }
+
+    fn tipos(bd: &BaseDados, p: Profundidade) -> Vec<(TipoAnomalia, String)> {
+        let r = verificar(bd, p).unwrap();
+        r.anomalias
+            .iter()
+            .map(|a| (a.tipo, a.caminho_relativo.clone()))
+            .collect()
+    }
+
+    // ------------------------------------------------ leitura
+
+    #[test]
+    fn leitura_devolve_os_bytes_originais() {
+        let (_t, bd) = bd_nova();
+        let casos = [
+            (
+                1,
+                TipoDocumento::Fotografia,
+                "imagens/rgb8.jpg",
+                Formato::Jpg,
+            ),
+            (
+                2,
+                TipoDocumento::Fotografia,
+                "imagens/rgb8.png",
+                Formato::Png,
+            ),
+            (
+                3,
+                TipoDocumento::Fotografia,
+                "imagens/sem_perdas.webp",
+                Formato::Webp,
+            ),
+            (1, TipoDocumento::Bi, "pdf/quartz_texto.pdf", Formato::Pdf),
+        ];
+        for (seq, tipo, f, formato) in casos {
+            let id = if tipo == TipoDocumento::Bi {
+                1
+            } else {
+                inscrito(&bd, seq)
+            };
+            let bytes = fixture(f);
+            guardar(&bd, id, tipo, &bytes).unwrap();
+            let lido = ler(&bd, id, tipo).unwrap();
+            assert_eq!((lido.formato, lido.bytes), (formato, bytes), "{f}");
+        }
+    }
+
+    #[test]
+    fn leitura_recusa_documentos_inexistentes_ou_alterados() {
+        let (_t, bd) = cenario();
+        let foto = pasta_do(&bd, 1).join("ft_cap0001_2026_00001.png");
+        let bi = pasta_do(&bd, 1).join("pdf_cap0001_2026_00001.pdf");
+        assert_eq!(codigo(ler(&bd, 2, TipoDocumento::Bi)), "DOC_INEXISTENTE");
+        assert_eq!(
+            codigo(ler(&bd, 99, TipoDocumento::Fotografia)),
+            "DOC_INEXISTENTE"
+        );
+
+        // Tamanho alterado.
+        let original = fs::read(&foto).unwrap();
+        fs::write(&foto, &original[..original.len() - 1]).unwrap();
+        assert_eq!(
+            codigo(ler(&bd, 1, TipoDocumento::Fotografia)),
+            "DOC_INCONSISTENTE"
+        );
+        // Mesmo tamanho, outro formato (bytes de JPEG no lugar do PNG).
+        let mut outro = fixture("imagens/rgb8.jpg");
+        outro.resize(original.len(), 0);
+        fs::write(&foto, &outro).unwrap();
+        assert_eq!(
+            codigo(ler(&bd, 1, TipoDocumento::Fotografia)),
+            "DOC_INCONSISTENTE"
+        );
+        // Ficheiro apagado.
+        fs::remove_file(&foto).unwrap();
+        assert_eq!(
+            codigo(ler(&bd, 1, TipoDocumento::Fotografia)),
+            "DOC_EM_FALTA"
+        );
+
+        // R1: PDF com JavaScript injectado e o MESMO tamanho ⇒ recusado ao ler.
+        let mut pdf = fs::read(&bi).unwrap();
+        // Dentro da string /Producer do Quartz: fecha a string, injecta um gatilho /AA com
+        // /S /Launch (A3) e reabre a string; o tamanho e o equilíbrio de parênteses mantêm-se.
+        let alvo = b"(macOS";
+        let i = pdf.windows(alvo.len()).position(|w| w == alvo).unwrap() + 1;
+        let injeccao = b")/AA<</O<</S/Launch>>>>(";
+        pdf[i..i + injeccao.len()].copy_from_slice(injeccao);
+        let len = pdf.len();
+        fs::write(&bi, &pdf).unwrap();
+        assert_eq!(fs::metadata(&bi).unwrap().len() as usize, len);
+        assert!(matches!(
+            super::super::pdf::analisar_pdf(&pdf),
+            super::super::pdf::ResultadoPdf::ConteudoActivo(_)
+        ));
+        assert_eq!(codigo(ler(&bd, 1, TipoDocumento::Bi)), "DOC_INCONSISTENTE");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn leitura_nao_segue_symlinks() {
+        use std::os::unix::fs::symlink;
+        let (_t, bd) = cenario();
+        // Ficheiro definitivo substituído por um symlink para uma cópia idêntica fora da raiz.
+        let foto = pasta_do(&bd, 2).join("ft_cap0001_2026_00002.jpg");
+        let fora = tempfile::TempDir::new().unwrap();
+        let copia = fora.path().join("copia.jpg");
+        fs::copy(&foto, &copia).unwrap();
+        fs::remove_file(&foto).unwrap();
+        symlink(&copia, &foto).unwrap();
+        assert_eq!(
+            codigo(ler(&bd, 2, TipoDocumento::Fotografia)),
+            "DOC_INCONSISTENTE"
+        );
+        // Pasta do inscrito substituída por um symlink.
+        let pasta = pasta_do(&bd, 1);
+        let movida = fora.path().join("pasta");
+        fs::rename(&pasta, &movida).unwrap();
+        symlink(&movida, &pasta).unwrap();
+        assert_eq!(
+            codigo(ler(&bd, 1, TipoDocumento::Fotografia)),
+            "DOC_CAMINHO_INVALIDO"
+        );
+    }
+
+    #[test]
+    fn abrir_sem_seguir_classifica_correctamente() {
+        let t = tempfile::TempDir::new().unwrap();
+        let f = t.path().join("f");
+        fs::write(&f, b"x").unwrap();
+        assert!(plataforma::abrir_sem_seguir(&f).is_ok());
+        assert!(matches!(
+            plataforma::abrir_sem_seguir(&t.path().join("nao")),
+            Err(plataforma::Abertura::EmFalta)
+        ));
+        assert!(matches!(
+            plataforma::abrir_sem_seguir(t.path()),
+            Err(plataforma::Abertura::NaoRegular)
+        ));
+        #[cfg(unix)]
+        {
+            let l = t.path().join("l");
+            std::os::unix::fs::symlink(&f, &l).unwrap();
+            assert!(matches!(
+                plataforma::abrir_sem_seguir(&l),
+                Err(plataforma::Abertura::NaoRegular)
+            ));
+        }
+    }
+
+    // ------------------------------------------------ integridade
+
+    #[test]
+    fn integridade_sem_anomalias_nos_dois_modos() {
+        let (_t, bd) = cenario();
+        for p in [Profundidade::Rapida, Profundidade::Completa] {
+            let r = verificar(&bd, p).unwrap();
+            assert!(r.sem_anomalias(), "{p:?}: {:?}", r.anomalias);
+            assert_eq!((r.registos, r.ficheiros), (3, 3));
+            assert!(!r.truncado);
+        }
+        // Sem documentos/ nem registos: também sem anomalias.
+        let (_t, vazia) = bd_nova();
+        assert!(verificar(&vazia, Profundidade::Rapida)
+            .unwrap()
+            .sem_anomalias());
+    }
+
+    #[test]
+    fn integridade_detecta_cada_anomalia() {
+        let (_t, bd) = cenario();
+        let docs = caminhos::pasta_documentos(&bd);
+        let p1 = pasta_do(&bd, 1);
+        let p2 = pasta_do(&bd, 2);
+        // RegistoSemFicheiro
+        fs::remove_file(p2.join("ft_cap0001_2026_00002.jpg")).unwrap();
+        // FicheiroSemRegisto (na pasta de um inscrito e na raiz de documentos/)
+        fs::write(p1.join("intruso.txt"), b"x").unwrap();
+        fs::write(docs.join("solto.bin"), b"x").unwrap();
+        // TemporarioAbandonado
+        fs::write(p1.join(".tmp_ft_cap0001_2026_00001.png_1_1"), b"x").unwrap();
+        // PastaDesconhecida (padrão inválido e número sem inscrito)
+        fs::create_dir(docs.join("outra")).unwrap();
+        fs::create_dir(docs.join("CAP0001_2026_00099")).unwrap();
+        // PastaIncompleta: pasta de inscrito sem nenhum ficheiro registado
+        let tres = inscrito(&bd, 3);
+        let _ = tres;
+        fs::create_dir(pasta_do(&bd, 3)).unwrap();
+        // TamanhoDivergente
+        let foto1 = p1.join("ft_cap0001_2026_00001.png");
+        let mut b = fs::read(&foto1).unwrap();
+        b.push(0);
+        fs::write(&foto1, &b).unwrap();
+        let r = verificar(&bd, Profundidade::Rapida).unwrap();
+        let c = |t| r.contagem(t);
+        assert_eq!(c(TipoAnomalia::RegistoSemFicheiro), 1);
+        assert_eq!(c(TipoAnomalia::FicheiroSemRegisto), 2);
+        assert_eq!(c(TipoAnomalia::TemporarioAbandonado), 1);
+        assert_eq!(c(TipoAnomalia::PastaDesconhecida), 2);
+        // Pasta 2 ficou sem o seu ficheiro registado; pasta 3 está vazia.
+        assert_eq!(c(TipoAnomalia::PastaIncompleta), 2);
+        assert_eq!(c(TipoAnomalia::TamanhoDivergente), 1);
+        assert!(
+            r.anomalias
+                .iter()
+                .all(|a| !a.caminho_relativo.starts_with('/')),
+            "só caminhos relativos"
+        );
+        assert!(r
+            .anomalias
+            .iter()
+            .any(|a| a.tipo == TipoAnomalia::RegistoSemFicheiro
+                && a.caminho_relativo == "CAP0001_2026_00002/ft_cap0001_2026_00002.jpg"
+                && a.inscrito_id == Some(2)));
+    }
+
+    #[test]
+    fn integridade_formato_e_estrutura() {
+        let (_t, bd) = cenario();
+        let foto2 = pasta_do(&bd, 2).join("ft_cap0001_2026_00002.jpg");
+        let tamanho = fs::metadata(&foto2).unwrap().len() as usize;
+        // Mesmo tamanho, assinatura PNG ⇒ FormatoDivergente (nos dois modos).
+        let mut png = fixture("imagens/rgb8.png");
+        png.resize(tamanho, 0);
+        fs::write(&foto2, &png).unwrap();
+        assert_eq!(
+            tipos(&bd, Profundidade::Rapida),
+            vec![(
+                TipoAnomalia::FormatoDivergente,
+                "CAP0001_2026_00002/ft_cap0001_2026_00002.jpg".to_string()
+            )]
+        );
+        // Assinatura certa mas estrutura corrompida ⇒ só o modo Completo a detecta.
+        let mut jpg = fixture("imagens/rgb8.jpg");
+        jpg.resize(tamanho, 0);
+        let meio = 200;
+        jpg[meio] = 0x00; // corrompe um segmento
+        jpg[meio + 1] = 0x00;
+        fs::write(&foto2, &jpg).unwrap();
+        let rapido = verificar(&bd, Profundidade::Rapida).unwrap();
+        let completo = verificar(&bd, Profundidade::Completa).unwrap();
+        assert_eq!(rapido.contagem(TipoAnomalia::EstruturaInvalida), 0);
+        assert_eq!(completo.contagem(TipoAnomalia::EstruturaInvalida), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn integridade_leitura_falhada_e_elementos_nao_regulares() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let (_t, bd) = cenario();
+        let foto = pasta_do(&bd, 1).join("ft_cap0001_2026_00001.png");
+        fs::set_permissions(&foto, fs::Permissions::from_mode(0o000)).unwrap();
+        let r = verificar(&bd, Profundidade::Rapida).unwrap();
+        fs::set_permissions(&foto, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(r.contagem(TipoAnomalia::LeituraFalhou), 1);
+        // Symlinks dentro de documentos/ são reportados e nunca seguidos.
+        let fora = tempfile::TempDir::new().unwrap();
+        fs::write(fora.path().join("alvo"), b"x").unwrap();
+        symlink(fora.path().join("alvo"), pasta_do(&bd, 1).join("ligacao")).unwrap();
+        symlink(
+            fora.path(),
+            caminhos::pasta_documentos(&bd).join("CAP0001_2026_00009"),
+        )
+        .unwrap();
+        let r = verificar(&bd, Profundidade::Rapida).unwrap();
+        assert_eq!(r.contagem(TipoAnomalia::ElementoNaoRegular), 2);
+        assert_eq!(fs::read(fora.path().join("alvo")).unwrap(), b"x");
+    }
+
+    /// Ficheiros (caminho, conteúdo, identidade), bytes de sicuma.db e bytes do -wal.
+    type Instantaneo = (Vec<(PathBuf, Vec<u8>, Identidade)>, Vec<u8>, Vec<u8>);
+
+    /// Snapshot do disco (conteúdo + identidade) e dos bytes de sicuma.db / -wal.
+    fn instantaneo(bd: &BaseDados, raiz: &Path) -> Instantaneo {
+        let mut v = Vec::new();
+        let mut pilha = vec![caminhos::pasta_documentos(bd)];
+        while let Some(p) = pilha.pop() {
+            for e in fs::read_dir(&p).unwrap() {
+                let e = e.unwrap().path();
+                if fs::symlink_metadata(&e).unwrap().is_dir() {
+                    pilha.push(e);
+                } else if plataforma::e_ficheiro_real(&e).unwrap() {
+                    let id = plataforma::identidade(&fs::File::open(&e).unwrap()).unwrap();
+                    v.push((e.clone(), fs::read(&e).unwrap(), id));
+                }
+            }
+        }
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        let db = connection::caminho_bd(raiz);
+        let wal = fs::read(db.with_extension("db-wal")).unwrap_or_default();
+        (v, fs::read(&db).unwrap(), wal)
+    }
+
+    #[test]
+    fn verificacao_e_estritamente_de_leitura() {
+        let (t, bd) = cenario();
+        fs::write(pasta_do(&bd, 1).join(".tmp_x_1_1"), b"x").unwrap();
+        fs::remove_file(pasta_do(&bd, 2).join("ft_cap0001_2026_00002.jpg")).unwrap();
+        let antes = instantaneo(&bd, t.path());
+        for p in [Profundidade::Rapida, Profundidade::Completa] {
+            let r = verificar(&bd, p).unwrap();
+            assert!(!r.sem_anomalias());
+            assert_eq!(
+                instantaneo(&bd, t.path()),
+                antes,
+                "{p:?}: disco e BD inalterados"
+            );
+        }
+        let _ = ler(&bd, 1, TipoDocumento::Bi).unwrap();
+        assert_eq!(
+            instantaneo(&bd, t.path()),
+            antes,
+            "leitura também não altera nada"
+        );
+    }
+
+    /// RegistoIncoerente pelo mecanismo real de integridade. A incoerência é preparada SÓ na BD
+    /// temporária deste teste: dentro de uma transacção, o trigger de imutabilidade é removido,
+    /// o formato registado passa de `png` para `jpg` (permitido pelos CHECK para fotografias,
+    /// mas incoerente com o nome `.png`) e o trigger é recriado com o SQL original. O esquema e
+    /// as protecções ficam como estavam; o código de produção não é tocado.
+    #[test]
+    fn integridade_detecta_registo_incoerente() {
+        let (t, bd) = bd_nova();
+        let id = inscrito(&bd, 1);
+        guardar(
+            &bd,
+            id,
+            TipoDocumento::Fotografia,
+            &fixture("imagens/rgb8.png"),
+        )
+        .unwrap();
+        assert!(verificar(&bd, Profundidade::Completa)
+            .unwrap()
+            .sem_anomalias());
+
+        bd.com_ligacao(|c| {
+            let sql_trigger: String = c.query_row(
+                "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_documentos_imutavel'",
+                [],
+                |r| r.get(0),
+            )?;
+            let tx = c.transaction()?;
+            tx.execute_batch("DROP TRIGGER trg_documentos_imutavel")?;
+            let n = tx.execute("UPDATE documentos SET formato = 'jpg' WHERE inscrito_id = ?1", [id])?;
+            assert_eq!(n, 1);
+            tx.execute_batch(&sql_trigger)?;
+            tx.commit()?;
+            // As protecções voltaram: esquema completo e UPDATE de novo recusado.
+            crate::database::schema::verificar(c)?;
+            let recusado = c.execute("UPDATE documentos SET formato = 'png' WHERE inscrito_id = ?1", [id]);
+            assert!(recusado.unwrap_err().to_string().contains("SICUMA:IMUTAVEL"));
+            Ok(())
+        })
+        .unwrap();
+
+        let antes = instantaneo(&bd, t.path());
+        for p in [Profundidade::Rapida, Profundidade::Completa] {
+            let r = verificar(&bd, p).unwrap();
+            assert_eq!(r.contagem(TipoAnomalia::RegistoIncoerente), 1, "{p:?}");
+            assert_eq!(
+                r.contagens.values().sum::<u64>(),
+                1,
+                "{p:?}: só esta anomalia"
+            );
+            assert_eq!(r.anomalias.len(), 1);
+            let a = &r.anomalias[0];
+            assert_eq!(a.tipo, TipoAnomalia::RegistoIncoerente);
+            assert_eq!(
+                a.caminho_relativo,
+                "CAP0001_2026_00001/ft_cap0001_2026_00001.png"
+            );
+            assert_eq!(a.inscrito_id, Some(id));
+            assert!(!Path::new(&a.caminho_relativo).is_absolute());
+            assert!(!a.caminho_relativo.contains(&*t.path().to_string_lossy()));
+            eprintln!("[SICUMA] {p:?}: {:?}", r.anomalias);
+        }
+        // Só leitura: disco e bytes da BD iguais, e a incoerência continua lá.
+        assert_eq!(instantaneo(&bd, t.path()), antes);
+        let formato: String = bd
+            .com_ligacao(|c| {
+                Ok(c.query_row(
+                    "SELECT formato FROM documentos WHERE inscrito_id = ?1",
+                    [id],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(formato, "jpg");
+        // A leitura também recusa o documento incoerente.
+        assert_eq!(
+            codigo(ler(&bd, id, TipoDocumento::Fotografia)),
+            "DOC_INCONSISTENTE"
+        );
+    }
+
+    #[test]
+    fn lista_de_anomalias_limitada_com_contagens_completas() {
+        let (_t, bd) = cenario();
+        let docs = caminhos::pasta_documentos(&bd);
+        let total = LIMITE_ANOMALIAS + 5;
+        for i in 0..total {
+            fs::write(docs.join(format!("solto_{i}")), b"").unwrap();
+        }
+        let r = verificar(&bd, Profundidade::Rapida).unwrap();
+        assert_eq!(r.contagem(TipoAnomalia::FicheiroSemRegisto), total as u64);
+        assert_eq!(r.anomalias.len(), LIMITE_ANOMALIAS);
+        assert!(r.truncado);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_abrir_sem_seguir_recusa_junction_e_symlink() {
+        // AGUARDA EXECUÇÃO EM WINDOWS.
+        let t = tempfile::TempDir::new().unwrap();
+        let alvo = t.path().join("alvo");
+        fs::create_dir(&alvo).unwrap();
+        let j = t.path().join("j");
+        let s = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&j)
+            .arg(&alvo)
+            .output()
+            .unwrap();
+        assert!(s.status.success());
+        assert!(matches!(
+            plataforma::abrir_sem_seguir(&j),
+            Err(plataforma::Abertura::NaoRegular)
+        ));
+    }
+}

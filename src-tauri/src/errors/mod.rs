@@ -89,6 +89,8 @@ pub enum ErroBd {
     DocEstadoIncerto(&'static str),
     /// O ficheiro definitivo não corresponde ao que esta operação escreveu.
     DocInconsistente(&'static str),
+    /// O documento está registado mas o ficheiro (ou a sua pasta) não existe no disco.
+    DocEmFalta(&'static str),
 }
 
 impl ErroBd {
@@ -111,6 +113,7 @@ impl ErroBd {
             Self::DocFsNaoSuportado(_) => "DOC_FS_NAO_SUPORTADO",
             Self::DocEstadoIncerto(_) => "DOC_ESTADO_INCERTO",
             Self::DocInconsistente(_) => "DOC_INCONSISTENTE",
+            Self::DocEmFalta(_) => "DOC_EM_FALTA",
         }
     }
 }
@@ -137,7 +140,10 @@ impl Display for ErroBd {
             Self::Indisponivel => write!(f, "base de dados indisponível"),
             Self::DocCaminhoInvalido(m) => write!(f, "caminho de documento inválido: {m}"),
             Self::DocConflito => write!(f, "o ficheiro definitivo do documento já existe"),
-            Self::DocFsNaoSuportado(m) | Self::DocEstadoIncerto(m) | Self::DocInconsistente(m) => {
+            Self::DocFsNaoSuportado(m)
+            | Self::DocEstadoIncerto(m)
+            | Self::DocInconsistente(m)
+            | Self::DocEmFalta(m) => {
                 write!(f, "{m}")
             }
         }

@@ -13,6 +13,8 @@
 pub mod caminhos;
 pub mod escrita;
 pub mod imagens;
+pub mod integridade;
+pub mod leitura;
 pub mod pdf;
 pub mod plataforma;
 
@@ -35,6 +37,13 @@ pub struct DocumentoGuardado {
     pub tamanho: u64,
 }
 
+/// Documento lido e verificado (resultado de `leitura::ler`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentoLido {
+    pub formato: Formato,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TipoDocumento {
     Fotografia,
@@ -51,6 +60,17 @@ pub enum Formato {
 }
 
 impl Formato {
+    /// Inverso de `extensao` (valor da coluna `formato`).
+    pub fn de_texto(t: &str) -> Option<Self> {
+        Some(match t {
+            "jpg" => Self::Jpg,
+            "png" => Self::Png,
+            "webp" => Self::Webp,
+            "pdf" => Self::Pdf,
+            _ => return None,
+        })
+    }
+
     /// Extensão do ficheiro e valor da coluna `formato`.
     pub fn extensao(self) -> &'static str {
         match self {

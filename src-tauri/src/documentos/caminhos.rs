@@ -116,6 +116,33 @@ pub fn preparar_pasta_inscrito(
     })
 }
 
+/// Localiza, SEM CRIAR, a pasta de um inscrito (leitura e verificação): `documentos/` e a pasta
+/// têm de existir e ser pastas reais (sem symlinks, junctions ou reparse points), e a forma
+/// canónica tem de ser o próprio caminho (contenção na raiz).
+pub fn localizar_pasta_inscrito(
+    bd: &BaseDados,
+    numero: &NumeroInscricao,
+) -> Result<PathBuf, ErroBd> {
+    let documentos = pasta_documentos(bd);
+    let caminho = documentos.join(numero.pasta());
+    for p in [&documentos, &caminho] {
+        match plataforma::e_pasta_real(p) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(ErroBd::DocCaminhoInvalido(
+                    "componente do caminho dos documentos não é uma pasta real",
+                ))
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                return Err(ErroBd::DocEmFalta("pasta do documento em falta"))
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    confirmar_contencao(&caminho)?;
+    Ok(caminho)
+}
+
 /// Cria a pasta se não existir. Devolve `true` se foi criada agora. Se já existir, tem de ser uma
 /// pasta real; a verificação repete-se depois de criar (outra entidade pode tê-la trocado).
 fn garantir_pasta(caminho: &Path) -> Result<bool, ErroBd> {
