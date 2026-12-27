@@ -350,7 +350,8 @@ pub enum Abertura {
 
 /// Abre para leitura SEM seguir o último componente.
 /// - Windows: `FILE_FLAG_OPEN_REPARSE_POINT` (só `std`): um reparse point é aberto como tal e
-///   recusado pelos atributos do próprio handle.
+///   recusado pelos atributos do próprio handle. `FILE_FLAG_BACKUP_SEMANTICS` é necessário para
+///   abrir pastas e junctions; sem ele dariam um erro de E/S em vez de `NaoRegular`.
 /// - Unix: `lstat` antes e `fstat` do handle depois; o par (dev, ino) tem de ser o mesmo
 ///   (detecta a troca por um symlink entre a verificação e a abertura).
 pub fn abrir_sem_seguir(caminho: &Path) -> Result<File, Abertura> {
@@ -379,9 +380,10 @@ pub fn abrir_sem_seguir(caminho: &Path) -> Result<File, Abertura> {
     {
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
         let f = OpenOptions::new()
             .read(true)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
             .open(caminho)
             .map_err(em_falta)?;
         let m = f.metadata().map_err(Abertura::Io)?;

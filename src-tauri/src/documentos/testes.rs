@@ -4460,9 +4460,28 @@ mod leitura_f5 {
             .output()
             .unwrap();
         assert!(s.status.success());
-        assert!(matches!(
-            plataforma::abrir_sem_seguir(&j),
-            Err(plataforma::Abertura::NaoRegular)
-        ));
+        let recusado = |p: &Path| {
+            let r = plataforma::abrir_sem_seguir(p);
+            assert!(
+                matches!(r, Err(plataforma::Abertura::NaoRegular)),
+                "{}: {r:?}",
+                p.display()
+            );
+        };
+        recusado(&alvo);
+        recusado(&j);
+
+        let ficheiro = t.path().join("ficheiro");
+        fs::write(&ficheiro, b"x").unwrap();
+        assert!(plataforma::abrir_sem_seguir(&ficheiro).is_ok());
+        let ligacao = t.path().join("ligacao");
+        match std::os::windows::fs::symlink_file(&ficheiro, &ligacao) {
+            Ok(()) => recusado(&ligacao),
+            // ERROR_PRIVILEGE_NOT_HELD: criar symlinks exige Modo de Programador ou administrador.
+            Err(e) if e.raw_os_error() == Some(1314) => {
+                eprintln!("[SICUMA] caso do symlink NÃO testado: sem privilégio para o criar")
+            }
+            Err(e) => panic!("symlink_file: {e}"),
+        }
     }
 }
