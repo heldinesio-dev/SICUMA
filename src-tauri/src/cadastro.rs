@@ -679,4 +679,169 @@ mod testes {
         let e = consultar(&bd, 999).err().unwrap();
         assert_eq!(e.codigo(), "INSCRITO_INEXISTENTE");
     }
+
+    // ------------------------------------------------ interrupções reais (F5)
+
+    const ENV_RAIZ: &str = "SICUMA_TESTE_RAIZ";
+    const ENV_PARAGEM: &str = "SICUMA_TESTE_PARAGEM";
+
+    /// Avisa o processo pai (ficheiro `parado`) e espera que ele o mate.
+    fn parar(raiz: &Path) -> ! {
+        fs::write(raiz.join("parado"), b"").unwrap();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+
+    /// Pára na passagem indicada por `EscritaTemp:2`, `Commit:1`, …
+    struct Paragem {
+        raiz: PathBuf,
+        alvo: String,
+        passagens: std::cell::RefCell<std::collections::HashMap<String, u32>>,
+    }
+    impl Paragem {
+        fn passar(&self, ponto: String) {
+            let mut p = self.passagens.borrow_mut();
+            let n = p.entry(ponto.clone()).or_insert(0);
+            *n += 1;
+            if format!("{ponto}:{n}") == self.alvo {
+                parar(&self.raiz);
+            }
+        }
+    }
+    impl Ganchos for Paragem {
+        fn em(&self, p: Ponto) -> io::Result<()> {
+            self.passar(format!("{p:?}"));
+            Ok(())
+        }
+        fn antes_commit(&self, _: &Connection) -> ModoCommit {
+            self.passar("Commit".into());
+            ModoCommit::Real
+        }
+    }
+
+    #[test]
+    #[ignore = "processo filho de interrupcao_real_em_cada_ponto"]
+    fn processo_filho() {
+        let (Some(raiz), Ok(alvo)) = (std::env::var_os(ENV_RAIZ), std::env::var(ENV_PARAGEM))
+        else {
+            return;
+        };
+        let raiz = PathBuf::from(raiz);
+        let bd = BaseDados::abrir(&raiz).unwrap();
+        let g = Paragem {
+            raiz: raiz.clone(),
+            alvo: alvo.clone(),
+            passagens: Default::default(),
+        };
+        cadastrar_com(&bd, &adulto(), &png(), &pdf(), &g).unwrap();
+        assert_eq!(alvo, "Fim", "o ponto pedido não foi atingido");
+        parar(&raiz); // depois do COMMIT, sem fechar a BD
+    }
+
+    /// O processo é morto (SIGKILL / TerminateProcess) em cada ponto da gravação. Não simula uma
+    /// falha de energia: o que o sistema operativo já recebeu acaba por chegar ao disco.
+    #[test]
+    fn interrupcao_real_em_cada_ponto() {
+        let mut alvos = vec!["SyncPastaMae:1".to_string()];
+        for p in [
+            "EscritaTemp",
+            "EscritaParcial",
+            "SyncTemp",
+            "HardLink",
+            "RemoverTemp",
+            "SyncPasta",
+        ] {
+            alvos.extend([format!("{p}:1"), format!("{p}:2")]);
+        }
+        alvos.extend(["Commit:1".into(), "Fim".into()]);
+        for alvo in alvos {
+            let (t, bd) = bd_nova();
+            cadastrar(&bd, &adulto(), &jpg(), &pdf()).unwrap();
+            let antes = instantaneo(&bd);
+            drop(bd);
+
+            let mut filho = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "cadastro::testes::processo_filho"])
+                .env(ENV_RAIZ, t.path())
+                .env(ENV_PARAGEM, &alvo)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            let inicio = std::time::Instant::now();
+            while !t.path().join("parado").exists() {
+                let terminou = filho.try_wait().unwrap();
+                let demorou = inicio.elapsed() > std::time::Duration::from_secs(60);
+                if terminou.is_some() || demorou {
+                    let _ = filho.kill();
+                    let _ = filho.wait();
+                    panic!("{alvo}: o filho não chegou ao ponto ({terminou:?})");
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            filho.kill().unwrap();
+            filho.wait().unwrap();
+
+            // Reabrir: tudo ou nada, e o cadastro anterior intacto.
+            let bd = BaseDados::abrir(t.path()).unwrap();
+            let concluido = alvo == "Fim";
+            let n = 1 + i64::from(concluido);
+            assert_eq!(contar(&bd, "inscritos"), n, "{alvo}");
+            assert_eq!(contar(&bd, "documentos"), 2 * n, "{alvo}");
+            assert_eq!(instantaneo(&bd)[..antes.len()], antes[..], "{alvo}");
+            let r = verificar(&bd, Profundidade::Completa).unwrap();
+            assert_eq!(
+                r.contagem(TipoAnomalia::PastaDesconhecida),
+                u64::from(!concluido),
+                "{alvo}: o resíduo é reportado"
+            );
+            assert_eq!(
+                r.contagens.values().sum::<u64>(),
+                u64::from(!concluido),
+                "{alvo}: {:?}",
+                r.anomalias
+            );
+            // Novo cadastro sem bloqueio; o 2 ficou no resíduo ou no cadastro concluído.
+            let c = cadastrar(&bd, &adulto(), &png(), &pdf()).unwrap();
+            assert_eq!(sequencia(&c), 3, "{alvo}");
+        }
+    }
+
+    #[test]
+    #[ignore = "medição: cargo test --release --lib -- --ignored medir_etapa04 --nocapture"]
+    fn medir_etapa04() {
+        let mediana = |n: usize, f: &mut dyn FnMut()| {
+            let mut v: Vec<_> = (0..n)
+                .map(|_| {
+                    let i = std::time::Instant::now();
+                    f();
+                    i.elapsed()
+                })
+                .collect();
+            v.sort();
+            (v[n / 2], v[n - 1])
+        };
+        let (_t, bd) = bd_nova();
+        let (foto, bi, d) = (png(), pdf(), adulto());
+        let grande = vec![0xA5u8; crate::documentos::LIMITE_BI as usize];
+        let r = mediana(20, &mut || {
+            std::hint::black_box(crate::documentos::sha256_hex(&grande));
+        });
+        eprintln!("[medir] SHA-256 de 4 MiB: mediana e máximo {r:?}");
+        let r = mediana(200, &mut || {
+            cadastrar(&bd, &d, &foto, &bi).unwrap();
+        });
+        eprintln!("[medir] cadastro (ficheiros pequenos): {r:?}");
+        let r = mediana(50, &mut || {
+            leitura::ler(&bd, 1, TipoDocumento::Bi).unwrap();
+        });
+        eprintln!("[medir] leitura do BI pequeno: {r:?}");
+        for p in [Profundidade::Rapida, Profundidade::Completa] {
+            let r = mediana(5, &mut || {
+                assert!(verificar(&bd, p).unwrap().sem_anomalias());
+            });
+            eprintln!("[medir] verificação {p:?}, 200 inscritos: {r:?}");
+        }
+    }
 }
