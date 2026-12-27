@@ -87,16 +87,18 @@ pub fn guardar_com<G: Ganchos>(
     g: &G,
 ) -> Result<DocumentoGuardado, ErroBd> {
     // 0. Validação dos bytes, fora do Mutex: a BD não fica bloqueada durante a análise.
-    let formato = match tipo {
-        TipoDocumento::Fotografia => imagens::validar_fotografia(bytes)?,
-        TipoDocumento::Bi => {
-            pdf::validar_bi(bytes)?;
-            Formato::Pdf
-        }
-    };
+    let formato = validar(tipo, bytes)?;
     let mut docs = gravar_com(bd, |_| Ok(inscrito_id), &[(tipo, formato, bytes)], g)?;
     docs.pop()
         .ok_or(ErroBd::DocInconsistente("gravação sem documento"))
+}
+
+/// Passo 0: valida o conteúdo e devolve o formato real.
+pub(crate) fn validar(tipo: TipoDocumento, bytes: &[u8]) -> Result<Formato, ErroBd> {
+    match tipo {
+        TipoDocumento::Fotografia => imagens::validar_fotografia(bytes),
+        TipoDocumento::Bi => pdf::validar_bi(bytes).map(|()| Formato::Pdf),
+    }
 }
 
 /// Grava vários documentos JÁ VALIDADOS do mesmo inscrito numa única transacção. `inscrito`

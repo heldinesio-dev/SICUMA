@@ -1,3 +1,4 @@
+pub mod cadastro;
 mod commands;
 pub mod database;
 pub mod documentos;
