@@ -9,7 +9,11 @@
 //! - 5: pasta do inscrito (F1); 6: temporário `create_new` e a sua identidade;
 //! - 6b: armazenamento local confirmado (rede ou indeterminado ⇒ DOC_FS_NAO_SUPORTADO);
 //! - 7–8: escrita + `sync_all`; 9: `hard_link` (nunca sobrescreve); 10: identidade confirmada;
-//! - 11: remoção do temporário (não fatal); 12: sync da pasta (U1); 13: COMMIT.
+//! - 11: remoção do temporário (não fatal); 12: sync da pasta (U1) e, se for nova, das
+//!   pastas acima (Etapa 04); 13: COMMIT.
+//!
+//! `gravar_com` aplica os passos 2–12 a vários documentos do mesmo inscrito numa só transacção
+//! (Etapa 04): ou ficam todos registados, ou nenhum.
 //!
 //! Compensação: só se apaga o que ESTA operação criou, confirmado pela identidade física
 //! (volume + ID de 128 bits no Windows; dev + ino no Unix); a pasta só se for criada agora, com
@@ -36,6 +40,8 @@ pub enum Ponto {
     HardLink,
     RemoverTemp,
     SyncPasta,
+    /// Sync de `documentos/` e da raiz (só quando a pasta do inscrito é nova).
+    SyncPastaMae,
 }
 
 /// Como o COMMIT decorre (testes). Em produção é sempre `Real`.
@@ -88,20 +94,43 @@ pub fn guardar_com<G: Ganchos>(
             Formato::Pdf
         }
     };
+    let mut docs = gravar_com(bd, |_| Ok(inscrito_id), &[(tipo, formato, bytes)], g)?;
+    docs.pop()
+        .ok_or(ErroBd::DocInconsistente("gravação sem documento"))
+}
+
+/// Grava vários documentos JÁ VALIDADOS do mesmo inscrito numa única transacção. `inscrito`
+/// corre dentro dela, antes de tocar no disco, e devolve o id (existente ou acabado de inserir).
+pub(crate) fn gravar_com<G: Ganchos>(
+    bd: &BaseDados,
+    inscrito: impl FnOnce(&Connection) -> Result<i64, ErroBd>,
+    documentos: &[(TipoDocumento, Formato, &[u8])],
+    g: &G,
+) -> Result<Vec<DocumentoGuardado>, ErroBd> {
     // 1. Mutex preso até ao fim da operação.
     bd.com_ligacao(|conn| {
         conn.execute_batch("BEGIN IMMEDIATE")?;
-        let mut criados = Criados::default();
-        let preparado = match preparar(bd, conn, inscrito_id, tipo, formato, bytes, g, &mut criados)
-        {
-            Ok(p) => p,
-            Err(e) => return Err(abortar(conn, &criados, e)),
+        let inscrito_id = match inscrito(conn) {
+            Ok(id) => id,
+            Err(e) => return Err(abortar(conn, &[], e)),
         };
-        concluir(conn, inscrito_id, &criados, preparado, g)
+        let mut criados = Vec::new();
+        let mut docs = Vec::new();
+        for &(tipo, formato, bytes) in documentos {
+            let mut c = Criados::default();
+            let r = preparar(bd, conn, inscrito_id, tipo, formato, bytes, g, &mut c);
+            criados.push(c); // também em caso de erro: a compensação precisa do que já foi criado
+            match r {
+                Ok(d) => docs.push(d),
+                Err(e) => return Err(abortar(conn, &criados, e)),
+            }
+        }
+        concluir(conn, inscrito_id, &criados, &docs, g)?;
+        Ok(docs)
     })
 }
 
-/// Recursos criados por esta operação (os únicos que a compensação pode remover).
+/// Recursos criados para um documento desta operação (os únicos que a compensação pode remover).
 #[derive(Default)]
 struct Criados {
     pasta: Option<PathBuf>,
@@ -242,6 +271,12 @@ fn preparar<G: Ganchos>(
     if plataforma::sincronizar_pasta(&pasta.caminho)? == SincronizacaoPasta::NaoSuportada {
         registar("sync da pasta não suportado nesta plataforma: sem garantia adicional");
     }
+    // Pasta nova: a sua entrada está em `documentos/`, e a desta (se também for nova) na raiz.
+    if pasta.criada_agora {
+        g.em(Ponto::SyncPastaMae)?;
+        plataforma::sincronizar_pasta(&caminhos::pasta_documentos(bd))?;
+        plataforma::sincronizar_pasta(bd.raiz())?;
+    }
 
     Ok(DocumentoGuardado {
         id,
@@ -257,10 +292,10 @@ fn preparar<G: Ganchos>(
 fn concluir<G: Ganchos>(
     conn: &Connection,
     inscrito_id: i64,
-    criados: &Criados,
-    doc: DocumentoGuardado,
+    criados: &[Criados],
+    docs: &[DocumentoGuardado],
     g: &G,
-) -> Result<DocumentoGuardado, ErroBd> {
+) -> Result<(), ErroBd> {
     let modo = g.antes_commit(conn);
     let commit = match modo {
         ModoCommit::Real => conn.execute_batch("COMMIT").map_err(ErroBd::from),
@@ -270,7 +305,7 @@ fn concluir<G: Ganchos>(
         }
     };
     let Err(erro) = commit else {
-        return Ok(doc);
+        return Ok(());
     };
     registar(&format!("COMMIT falhou: {erro}"));
     // 1) Transacção ainda aberta ⇒ ROLLBACK explícito; se continuar aberta ⇒ estado incerto.
@@ -282,37 +317,49 @@ fn concluir<G: Ganchos>(
             "a transacção continua aberta depois do ROLLBACK",
         ));
     }
-    // 2) A linha ficou registada?
+    // 2) As linhas ficaram registadas?
     let verificacao = if modo == ModoCommit::Incerto {
         Err(ErroBd::Sql("verificação simulada indisponível".into()))
     } else {
-        conn.query_row(
-            "SELECT caminho_relativo FROM documentos WHERE inscrito_id = ?1 AND tipo_documento = ?2",
-            params![inscrito_id, doc.tipo.valor_bd()],
-            |r| r.get::<_, String>(0),
-        )
-        .optional()
-        .map_err(ErroBd::from)
+        docs.iter()
+            .map(|d| registado(conn, inscrito_id, d))
+            .collect::<Result<Vec<_>, _>>()
     };
     match verificacao {
         // O COMMIT aconteceu de facto: manter o ficheiro e reconhecer o sucesso.
-        Ok(Some(c)) if c == doc.caminho_relativo => {
-            registar("COMMIT reportou erro mas a linha está registada: sucesso efectivo");
-            Ok(doc)
+        Ok(v) if v.iter().all(|r| *r == Some(true)) => {
+            registar("COMMIT reportou erro mas está tudo registado: sucesso efectivo");
+            Ok(())
         }
         // Revertido com certeza: remover só o que esta operação criou.
-        Ok(None) => {
+        Ok(v) if v.iter().all(Option::is_none) => {
             compensar(criados);
             Err(erro)
         }
-        Ok(Some(_)) | Err(_) => Err(ErroBd::DocEstadoIncerto(
+        Ok(_) | Err(_) => Err(ErroBd::DocEstadoIncerto(
             "não foi possível confirmar o resultado do COMMIT",
         )),
     }
 }
 
+/// `None`: sem linha deste tipo. `Some(true)`: a linha é a deste documento.
+fn registado(
+    conn: &Connection,
+    inscrito_id: i64,
+    d: &DocumentoGuardado,
+) -> Result<Option<bool>, ErroBd> {
+    let caminho: Option<String> = conn
+        .query_row(
+            "SELECT caminho_relativo FROM documentos WHERE inscrito_id = ?1 AND tipo_documento = ?2",
+            params![inscrito_id, d.tipo.valor_bd()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(caminho.map(|c| c == d.caminho_relativo))
+}
+
 /// Falha antes do COMMIT: ROLLBACK e compensação. Se o ROLLBACK não se confirmar, nada é apagado.
-fn abortar(conn: &Connection, criados: &Criados, erro: ErroBd) -> ErroBd {
+fn abortar(conn: &Connection, criados: &[Criados], erro: ErroBd) -> ErroBd {
     if !conn.is_autocommit() {
         let _ = conn.execute_batch("ROLLBACK");
     }
@@ -324,8 +371,14 @@ fn abortar(conn: &Connection, criados: &Criados, erro: ErroBd) -> ErroBd {
     erro
 }
 
-/// Remove apenas os recursos desta operação, confirmando a identidade de cada ficheiro.
-fn compensar(criados: &Criados) {
+/// Remove apenas os recursos desta operação, pela ordem inversa: a pasta foi criada pelo
+/// primeiro documento e só fica vazia depois de removidos os ficheiros dos seguintes.
+fn compensar(criados: &[Criados]) {
+    criados.iter().rev().for_each(compensar_um);
+}
+
+/// Confirma a identidade de cada ficheiro antes de o remover.
+fn compensar_um(criados: &Criados) {
     for (caminho, id) in [&criados.definitivo, &criados.temporario]
         .into_iter()
         .flatten()

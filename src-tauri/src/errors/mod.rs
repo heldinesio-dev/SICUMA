@@ -195,6 +195,16 @@ impl From<ErroBd> for ErroApp {
                         .into(),
                 }
             }
+            ErroBd::DocEstadoIncerto(m) => {
+                registar(&format!("erro DOC_ESTADO_INCERTO: {m}"));
+                ErroApp {
+                    tipo: TipoErro::Execucao,
+                    codigo: "DOC_ESTADO_INCERTO",
+                    // Nunca sugerir repetir: a operação pode ter ficado registada (duplicação).
+                    mensagem: "Não foi possível confirmar se a operação ficou registada. Não a repita: reinicie a aplicação e consulte o registo antes de continuar."
+                        .into(),
+                }
+            }
             outro => ErroApp::execucao(outro.codigo(), &outro),
         }
     }
@@ -243,5 +253,16 @@ mod testes {
         }
         .into();
         assert_eq!(e.tipo, TipoErro::Validacao);
+    }
+
+    #[test]
+    fn estado_incerto_nao_sugere_repetir() {
+        let e: ErroApp = ErroBd::DocEstadoIncerto("detalhe interno").into();
+        assert_eq!(
+            (e.tipo, e.codigo),
+            (TipoErro::Execucao, "DOC_ESTADO_INCERTO")
+        );
+        assert!(e.mensagem.contains("Não a repita"));
+        assert!(!e.mensagem.contains("Tente novamente") && !e.mensagem.contains("detalhe"));
     }
 }

@@ -4485,3 +4485,213 @@ mod leitura_f5 {
         }
     }
 }
+
+// ================================================================ Etapa 04, F1: gravação componível
+
+mod gravacao_e04 {
+    use super::super::escrita::{gravar_com, Ganchos, ModoCommit, Ponto, SemGanchos};
+    use super::super::integridade::{verificar, Profundidade};
+    use super::super::{caminhos, DocumentoGuardado, Formato, TipoDocumento};
+    use super::bd_nova;
+    use crate::database::BaseDados;
+    use crate::errors::ErroBd;
+    use rusqlite::Connection;
+    use std::cell::Cell;
+    use std::fs;
+    use std::io;
+    use std::path::PathBuf;
+
+    fn fixture(nome: &str) -> Vec<u8> {
+        fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(nome),
+        )
+        .unwrap()
+    }
+
+    /// INSERT do inscrito DENTRO da transacção da gravação, como fará o cadastro.
+    fn inserir(c: &Connection) -> Result<i64, ErroBd> {
+        c.execute(
+            "INSERT INTO inscritos (numero_inscricao, cap_codigo, ano_inscricao, sequencia,
+                 nome_completo, data_nascimento, estudante, telefone_principal,
+                 data_registo, registado_em)
+             VALUES ('CAP0001/2026/00001', 'CAP0001', 2026, 1, 'Teste', '2000-01-01', 'nao',
+                 '900000000', '2026-01-02', '2026-01-02 10:00:00')",
+            [],
+        )?;
+        Ok(c.last_insert_rowid())
+    }
+
+    fn gravar<G: Ganchos>(bd: &BaseDados, g: &G) -> Result<Vec<DocumentoGuardado>, ErroBd> {
+        let (foto, bi) = (fixture("imagens/rgb8.png"), fixture("pdf/quartz_texto.pdf"));
+        gravar_com(
+            bd,
+            inserir,
+            &[
+                (TipoDocumento::Fotografia, Formato::Png, &foto),
+                (TipoDocumento::Bi, Formato::Pdf, &bi),
+            ],
+            g,
+        )
+    }
+
+    /// (inscritos, documentos) registados.
+    fn totais(bd: &BaseDados) -> (i64, i64) {
+        bd.com_ligacao(|c| {
+            Ok(c.query_row(
+                "SELECT (SELECT count(*) FROM inscritos), (SELECT count(*) FROM documentos)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap()
+    }
+
+    fn pasta(bd: &BaseDados) -> PathBuf {
+        caminhos::pasta_documentos(bd).join("CAP0001_2026_00001")
+    }
+
+    fn sem_efeitos(bd: &BaseDados, contexto: &str) {
+        assert_eq!(totais(bd), (0, 0), "{contexto}: nenhuma linha");
+        assert!(!pasta(bd).exists(), "{contexto}: pasta removida");
+    }
+
+    #[test]
+    fn inscrito_e_dois_documentos_numa_so_transaccao() {
+        let (_t, bd) = bd_nova();
+        let docs = gravar(&bd, &SemGanchos).unwrap();
+        assert_eq!(docs.len(), 2);
+        assert_eq!(totais(&bd), (1, 2));
+        assert_eq!(fs::read_dir(pasta(&bd)).unwrap().count(), 2);
+        assert!(verificar(&bd, Profundidade::Completa)
+            .unwrap()
+            .sem_anomalias());
+    }
+
+    /// Falha na n-ésima passagem por um ponto (1 = fotografia, 2 = BI).
+    struct FalhaNa {
+        ponto: Ponto,
+        vez: u32,
+        vistas: Cell<u32>,
+    }
+    impl Ganchos for FalhaNa {
+        fn em(&self, p: Ponto) -> io::Result<()> {
+            if p == self.ponto {
+                self.vistas.set(self.vistas.get() + 1);
+                if self.vistas.get() == self.vez {
+                    return Err(io::Error::other("falha injectada"));
+                }
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn falha_em_qualquer_documento_reverte_tudo() {
+        let mut casos: Vec<(Ponto, u32)> = vec![(Ponto::SyncPastaMae, 1)];
+        for ponto in [
+            Ponto::EscritaTemp,
+            Ponto::EscritaParcial,
+            Ponto::SyncTemp,
+            Ponto::HardLink,
+            Ponto::SyncPasta,
+        ] {
+            casos.extend([(ponto, 1), (ponto, 2)]);
+        }
+        for (ponto, vez) in casos {
+            let contexto = format!("{ponto:?}, documento {vez}");
+            let (_t, bd) = bd_nova();
+            let g = FalhaNa {
+                ponto,
+                vez,
+                vistas: Cell::new(0),
+            };
+            assert_eq!(gravar(&bd, &g).unwrap_err().codigo(), "BD_ERRO_IO");
+            assert_eq!(g.vistas.get(), vez, "{contexto}: o ponto foi atingido");
+            sem_efeitos(&bd, &contexto);
+            // O mesmo número volta a ser possível: não ficou nenhum resíduo.
+            gravar(&bd, &SemGanchos).unwrap();
+        }
+    }
+
+    #[test]
+    fn sync_das_pastas_mae_so_quando_a_pasta_e_nova() {
+        let (_t, bd) = bd_nova();
+        let g = FalhaNa {
+            ponto: Ponto::SyncPastaMae,
+            vez: 0, // só conta
+            vistas: Cell::new(0),
+        };
+        gravar(&bd, &g).unwrap();
+        assert_eq!(g.vistas.get(), 1, "uma vez para os dois documentos");
+    }
+
+    #[test]
+    fn erro_ao_inserir_o_inscrito_nao_toca_no_disco() {
+        let (_t, bd) = bd_nova();
+        let foto = fixture("imagens/rgb8.png");
+        let r = gravar_com(
+            &bd,
+            |c| {
+                inserir(c)?;
+                Err(ErroBd::Sql("falha depois do INSERT".into()))
+            },
+            &[(TipoDocumento::Fotografia, Formato::Png, &foto)],
+            &SemGanchos,
+        );
+        assert_eq!(r.unwrap_err().codigo(), "BD_ERRO");
+        assert_eq!(totais(&bd), (0, 0));
+        assert!(!caminhos::pasta_documentos(&bd).exists());
+    }
+
+    struct Commit(ModoCommit, &'static str);
+    impl Ganchos for Commit {
+        fn antes_commit(&self, c: &Connection) -> ModoCommit {
+            c.execute_batch(self.1).unwrap();
+            self.0
+        }
+    }
+
+    #[test]
+    fn commit_falhado_com_dois_documentos() {
+        // Revertido: compensa os dois.
+        let (_t, bd) = bd_nova();
+        assert!(gravar(&bd, &Commit(ModoCommit::Revertido, "")).is_err());
+        sem_efeitos(&bd, "revertido");
+
+        // Incerto: não apaga nada.
+        let (_t, bd) = bd_nova();
+        let r = gravar(&bd, &Commit(ModoCommit::Incerto, ""));
+        assert_eq!(r.unwrap_err().codigo(), "DOC_ESTADO_INCERTO");
+        assert_eq!(fs::read_dir(pasta(&bd)).unwrap().count(), 2);
+
+        // Erro no COMMIT mas tudo registado: sucesso efectivo.
+        let (_t, bd) = bd_nova();
+        let docs = gravar(&bd, &Commit(ModoCommit::Real, "COMMIT")).unwrap();
+        assert_eq!((docs.len(), totais(&bd)), (2, (1, 2)));
+    }
+
+    #[test]
+    fn transaccao_pendente_e_recusada_ate_reabrir() {
+        let (t, bd) = bd_nova();
+        bd.com_ligacao(|c| {
+            c.execute_batch("BEGIN IMMEDIATE")?;
+            inserir(c)
+        })
+        .unwrap();
+        let r = bd.com_ligacao(|c| {
+            Ok(c.query_row("SELECT count(*) FROM inscritos", [], |r| r.get::<_, i64>(0))?)
+        });
+        assert_eq!(r.unwrap_err().codigo(), "DOC_ESTADO_INCERTO");
+        assert_eq!(
+            gravar(&bd, &SemGanchos).unwrap_err().codigo(),
+            "DOC_ESTADO_INCERTO"
+        );
+        assert!(!caminhos::pasta_documentos(&bd).exists());
+        drop(bd);
+        let bd = BaseDados::abrir(t.path()).unwrap();
+        assert_eq!(totais(&bd), (0, 0), "o SQLite reverteu ao reabrir");
+        gravar(&bd, &SemGanchos).unwrap();
+    }
+}

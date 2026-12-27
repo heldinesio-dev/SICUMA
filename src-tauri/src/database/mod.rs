@@ -59,12 +59,19 @@ impl BaseDados {
         &self.raiz
     }
 
-    /// Acesso exclusivo à ligação. Um Mutex envenenado (pânico a meio de uma operação) é recusado.
+    /// Acesso exclusivo à ligação. Um Mutex envenenado (pânico a meio de uma operação) é recusado,
+    /// tal como uma transacção que uma operação anterior não conseguiu fechar: as leituras veriam
+    /// dados não confirmados. Reabrir a aplicação resolve (o SQLite reverte a transacção).
     pub fn com_ligacao<T>(
         &self,
         f: impl FnOnce(&mut Connection) -> Result<T, ErroBd>,
     ) -> Result<T, ErroBd> {
         let mut ligacao = self.ligacao.lock().map_err(|_| ErroBd::Bloqueada)?;
+        if !ligacao.is_autocommit() {
+            return Err(ErroBd::DocEstadoIncerto(
+                "uma operação anterior deixou a transacção aberta",
+            ));
+        }
         f(&mut ligacao)
     }
 
