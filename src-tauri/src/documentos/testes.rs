@@ -186,7 +186,8 @@ fn caminho_gerado_e_aceite_pelas_restricoes_da_bd() {
         let formato = Formato::Png;
         c.execute(
             "INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo,
-                 formato, tamanho_original) VALUES (1, ?1, ?2, ?3, ?4, 10)",
+                 formato, tamanho_original, sha256)
+             VALUES (1, ?1, ?2, ?3, ?4, 10, printf('%064d', 0))",
             rusqlite::params![
                 tipo.valor_bd(),
                 n.nome_arquivo(tipo, formato)?,
@@ -3717,9 +3718,10 @@ mod escrita_f4 {
                     c.execute_batch(
                         "PRAGMA defer_foreign_keys = ON;
                          INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo,
-                             caminho_relativo, formato, tamanho_original)
+                             caminho_relativo, formato, tamanho_original, sha256)
                          VALUES (9999, 'BI', 'pdf_cap0001_2026_09999.pdf',
-                             'CAP0001_2026_09999/pdf_cap0001_2026_09999.pdf', 'pdf', 1);",
+                             'CAP0001_2026_09999/pdf_cap0001_2026_09999.pdf', 'pdf', 1,
+                             printf('%064d', 0));",
                     )
                     .unwrap();
                     ModoCommit::Real
@@ -4693,5 +4695,141 @@ mod gravacao_e04 {
         let bd = BaseDados::abrir(t.path()).unwrap();
         assert_eq!(totais(&bd), (0, 0), "o SQLite reverteu ao reabrir");
         gravar(&bd, &SemGanchos).unwrap();
+    }
+}
+
+// ================================================================ Etapa 04, F2: SHA-256
+
+mod sha256_e04 {
+    use super::super::escrita::guardar;
+    use super::super::integridade::{verificar, Profundidade, TipoAnomalia};
+    use super::super::leitura::ler;
+    use super::super::{caminhos, imagens, sha256_hex, TipoDocumento};
+    use super::bd_nova;
+    use crate::database::{connection, migrations, BaseDados};
+    use rusqlite::Connection;
+    use std::fs;
+    use std::path::PathBuf;
+
+    const FOTO: &str = "CAP0001_2026_00001/ft_cap0001_2026_00001.jpg";
+
+    fn jpg() -> Vec<u8> {
+        fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/imagens/rgb8.jpg"))
+            .unwrap()
+    }
+
+    fn inserir_inscrito(c: &Connection) {
+        c.execute(
+            "INSERT INTO inscritos (numero_inscricao, cap_codigo, ano_inscricao, sequencia,
+                 nome_completo, data_nascimento, estudante, telefone_principal,
+                 data_registo, registado_em)
+             VALUES ('CAP0001/2026/00001', 'CAP0001', 2026, 1, 'Teste', '2000-01-01', 'nao',
+                 '900000000', '2026-01-02', '2026-01-02 10:00:00')",
+            [],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn vectores_conhecidos() {
+        // FIPS 180-4.
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn ficheiro_valido_trocado_com_o_mesmo_tamanho_e_detectado() {
+        let (_t, bd) = bd_nova();
+        bd.com_ligacao(|c| {
+            inserir_inscrito(c);
+            Ok(())
+        })
+        .unwrap();
+        let original = jpg();
+        guardar(&bd, 1, TipoDocumento::Fotografia, &original).unwrap();
+        let registado: String = bd
+            .com_ligacao(|c| Ok(c.query_row("SELECT sha256 FROM documentos", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(registado, sha256_hex(&original));
+        assert!(verificar(&bd, Profundidade::Completa)
+            .unwrap()
+            .sem_anomalias());
+
+        // Um só bit alterado nos dados da imagem: mesmo tamanho e ainda aceite pelo validador.
+        let mut trocado = original.clone();
+        let i = (original.len() / 2..original.len() - 2)
+            .rev()
+            .find(|&i| {
+                let mut t = original.clone();
+                t[i] ^= 1;
+                imagens::validar_fotografia(&t).is_ok()
+            })
+            .expect("um bit alterado que o validador não detecta");
+        trocado[i] ^= 1;
+        let ficheiro = caminhos::pasta_documentos(&bd).join(FOTO);
+        fs::write(&ficheiro, &trocado).unwrap();
+
+        let e = ler(&bd, 1, TipoDocumento::Fotografia).unwrap_err();
+        assert_eq!(e.codigo(), "DOC_INCONSISTENTE");
+        assert!(e.to_string().contains("SHA-256"), "motivo exacto: {e}");
+        let r = verificar(&bd, Profundidade::Completa).unwrap();
+        assert_eq!(r.contagem(TipoAnomalia::ConteudoDivergente), 1);
+        assert_eq!(r.contagens.values().sum::<u64>(), 1);
+        // O modo Rápido não lê o conteúdo: limitação documentada.
+        assert!(verificar(&bd, Profundidade::Rapida)
+            .unwrap()
+            .sem_anomalias());
+
+        fs::write(&ficheiro, &original).unwrap();
+        assert_eq!(
+            ler(&bd, 1, TipoDocumento::Fotografia).unwrap().bytes,
+            original
+        );
+    }
+
+    #[test]
+    fn migracao_1_para_2_preserva_documentos_antigos_e_assinala_os() {
+        let t = tempfile::TempDir::new().unwrap();
+        let foto = jpg();
+        {
+            let mut c = connection::abrir(t.path(), 1).unwrap();
+            migrations::aplicar(&mut c, &migrations::MIGRACOES[..1]).unwrap();
+            inserir_inscrito(&c);
+            c.execute(
+                "INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo,
+                     caminho_relativo, formato, tamanho_original)
+                 VALUES (1, 'fotografia', 'ft_cap0001_2026_00001.jpg', ?1, 'jpg', ?2)",
+                rusqlite::params![FOTO, foto.len() as i64],
+            )
+            .unwrap();
+            let ficheiro = t.path().join("documentos").join(FOTO);
+            fs::create_dir_all(ficheiro.parent().unwrap()).unwrap();
+            fs::write(&ficheiro, &foto).unwrap();
+        }
+        let bd = BaseDados::abrir(t.path()).unwrap();
+        bd.com_ligacao(|c| {
+            assert_eq!(migrations::versao_actual(c)?, 2);
+            let linha: (String, i64, Option<String>) = c.query_row(
+                "SELECT caminho_relativo, tamanho_original, sha256 FROM documentos",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            assert_eq!(linha, (FOTO.to_string(), foto.len() as i64, None));
+            Ok(())
+        })
+        .unwrap();
+        // Continua legível, mas assinalado nos dois modos.
+        assert_eq!(ler(&bd, 1, TipoDocumento::Fotografia).unwrap().bytes, foto);
+        for p in [Profundidade::Rapida, Profundidade::Completa] {
+            let r = verificar(&bd, p).unwrap();
+            assert_eq!(r.contagem(TipoAnomalia::RegistoSemHash), 1, "{p:?}");
+            assert_eq!(r.contagens.values().sum::<u64>(), 1, "{p:?}");
+        }
     }
 }

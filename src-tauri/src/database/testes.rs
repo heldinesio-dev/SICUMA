@@ -146,8 +146,8 @@ fn doc_bruto(
     tamanho: i64,
 ) -> rusqlite::Result<usize> {
     c.execute(
-        "INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo, formato, tamanho_original)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo, formato, tamanho_original, sha256)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, printf('%064d', 0))",
         params![inscrito_id, tipo, nome, caminho, formato, tamanho],
     )
 }
@@ -189,7 +189,7 @@ fn permissoes_privadas() {
 fn migracao_inicial_cria_o_esquema_completo() {
     let raiz = raiz_nova();
     let c = bd_migrada(raiz.path());
-    assert_eq!(migrations::versao_actual(&c).unwrap(), 1);
+    assert_eq!(migrations::versao_actual(&c).unwrap(), 2);
     let app_id: i32 = c
         .pragma_query_value(None, "application_id", |r| r.get(0))
         .unwrap();
@@ -230,19 +230,22 @@ fn restricoes_unique_existem_nas_tabelas() {
     );
 }
 
-fn migracoes_com(v2_sql: &'static str) -> Vec<Migracao> {
-    vec![
-        Migracao {
-            versao: 1,
-            nome: "nucleo",
-            sql: MIGRACOES[0].sql,
-        },
-        Migracao {
-            versao: 2,
-            nome: "teste",
-            sql: v2_sql,
-        },
-    ]
+/// As migrações reais seguidas de uma de teste.
+fn migracoes_com(sql: &'static str) -> Vec<Migracao> {
+    let mut lista: Vec<Migracao> = MIGRACOES
+        .iter()
+        .map(|m| Migracao {
+            versao: m.versao,
+            nome: m.nome,
+            sql: m.sql,
+        })
+        .collect();
+    lista.push(Migracao {
+        versao: migrations::ULTIMA_VERSAO + 1,
+        nome: "teste",
+        sql,
+    });
+    lista
 }
 
 #[test]
@@ -253,12 +256,12 @@ fn actualizacao_de_versao_aplica_so_o_pendente_e_preserva_dados() {
 
     let lista =
         migracoes_com("CREATE TABLE teste_v2 (x INTEGER); INSERT INTO teste_v2 VALUES (7);");
-    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 2);
+    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 3);
     assert_eq!(contar(&c, "inscritos"), 1, "dados preservados");
     assert_eq!(contar(&c, "teste_v2"), 1);
 
     // Reaplicar não executa de novo (se executasse, o CREATE TABLE falharia).
-    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 2);
+    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 3);
     assert_eq!(contar(&c, "teste_v2"), 1);
 }
 
@@ -269,7 +272,7 @@ fn migracao_falhada_faz_rollback_e_mantem_a_versao() {
     let lista =
         migracoes_com("CREATE TABLE parcial (x INTEGER); SELECT * FROM tabela_inexistente;");
     assert_eq!(codigo(migrations::aplicar(&mut c, &lista)), "BD_MIGRACAO");
-    assert_eq!(migrations::versao_actual(&c).unwrap(), 1);
+    assert_eq!(migrations::versao_actual(&c).unwrap(), 2);
     let existe: i64 = c
         .query_row(
             "SELECT count(*) FROM sqlite_master WHERE name = 'parcial'",
@@ -278,6 +281,36 @@ fn migracao_falhada_faz_rollback_e_mantem_a_versao() {
         )
         .unwrap();
     assert_eq!(existe, 0, "nada ficou a meio");
+}
+
+#[test]
+fn sha256_e_obrigatorio_e_tem_formato_fixo() {
+    let raiz = raiz_nova();
+    let c = bd_migrada(raiz.path());
+    inserir(&c, &adulto(1)).unwrap();
+    let com = |sha: Option<&str>| {
+        c.execute(
+            "INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo, formato, tamanho_original, sha256)
+             VALUES (1, 'BI', 'pdf_cap0001_2026_00001.pdf', 'CAP0001_2026_00001/pdf_cap0001_2026_00001.pdf', 'pdf', 10, ?1)",
+            [sha],
+        )
+    };
+    falha(com(None), "SICUMA:SHA256_OBRIGATORIO");
+    let valido = "0123456789abcdef".repeat(4);
+    for mau in [
+        String::new(),
+        valido[1..].to_string(),
+        format!("{valido}0"),
+        valido.to_uppercase(),
+        valido.replace('f', "g"),
+    ] {
+        falha(com(Some(&mau)), "CHECK constraint failed");
+    }
+    com(Some(&valido)).unwrap();
+    falha(
+        c.execute("UPDATE documentos SET sha256 = NULL", []),
+        "SICUMA:IMUTAVEL",
+    );
 }
 
 #[test]
@@ -290,7 +323,7 @@ fn reabertura_preserva_dados_e_nao_repete_migracoes() {
     } // ligação fechada
     let bd = BaseDados::abrir(raiz.path()).unwrap();
     bd.com_ligacao(|c| {
-        assert_eq!(migrations::versao_actual(c).unwrap(), 1);
+        assert_eq!(migrations::versao_actual(c).unwrap(), 2);
         assert_eq!(contar(c, "inscritos"), 1);
         assert_eq!(
             configuracao::ler(c, "cap.nome").unwrap().as_deref(),
@@ -484,12 +517,12 @@ fn estado_de_diagnostico_nao_expoe_caminhos() {
             e.total_inscritos,
             e.motivo
         ),
-        (true, Some(1), "ok", Some(1), None)
+        (true, Some(2), "ok", Some(1), None)
     );
     let json = serde_json::to_string(&e).unwrap();
     assert_eq!(
         json,
-        r#"{"disponivel":true,"versaoEsquema":1,"integridade":"ok","totalInscritos":1,"motivo":null}"#
+        r#"{"disponivel":true,"versaoEsquema":2,"integridade":"ok","totalInscritos":1,"motivo":null}"#
     );
     assert!(!json.contains('/'));
 }
@@ -984,8 +1017,8 @@ fn insert_or_replace_nao_contorna_a_imutabilidade() {
     // Também em documentos (mesma chave única inscrito + tipo).
     falha(
         c.execute(
-            "INSERT OR REPLACE INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo, formato, tamanho_original)
-             VALUES (1, 'fotografia', 'ft_cap0001_2026_00001.jpg', 'CAP0001_2026_00001/ft_cap0001_2026_00001.jpg', 'jpg', 999)",
+            "INSERT OR REPLACE INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo, formato, tamanho_original, sha256)
+             VALUES (1, 'fotografia', 'ft_cap0001_2026_00001.jpg', 'CAP0001_2026_00001/ft_cap0001_2026_00001.jpg', 'jpg', 999, printf('%064d', 0))",
             [],
         ),
         "SICUMA:ELIMINACAO_NAO_AUTORIZADA",

@@ -13,13 +13,20 @@ pub struct Migracao {
     pub sql: &'static str,
 }
 
-pub const MIGRACOES: &[Migracao] = &[Migracao {
-    versao: 1,
-    nome: "nucleo",
-    sql: include_str!("../../migrations/0001_nucleo.sql"),
-}];
+pub const MIGRACOES: &[Migracao] = &[
+    Migracao {
+        versao: 1,
+        nome: "nucleo",
+        sql: include_str!("../../migrations/0001_nucleo.sql"),
+    },
+    Migracao {
+        versao: 2,
+        nome: "sha256",
+        sql: include_str!("../../migrations/0002_sha256.sql"),
+    },
+];
 
-pub const ULTIMA_VERSAO: u32 = 1;
+pub const ULTIMA_VERSAO: u32 = 2;
 
 pub fn versao_actual(conn: &Connection) -> Result<u32, ErroBd> {
     Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)

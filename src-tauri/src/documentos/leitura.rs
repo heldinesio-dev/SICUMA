@@ -2,8 +2,10 @@
 //!
 //! O ficheiro só é devolvido se: o caminho registado é o derivado do número de inscrição; a pasta
 //! existe, é real e está contida na raiz; o ficheiro é regular e foi aberto sem seguir symlinks ou
-//! reparse points; o tamanho é o registado; e o conteúdo volta a passar a validação completa (R1),
-//! para que um ficheiro alterado no disco depois de gravado nunca chegue ao preview.
+//! reparse points; o tamanho é o registado; o conteúdo volta a passar a validação completa (R1);
+//! e o SHA-256 é o registado, para que um ficheiro alterado ou trocado no disco depois de gravado
+//! nunca chegue ao preview. Documentos anteriores à migração 0002 não têm SHA-256: são lidos na
+//! mesma e o relatório de integridade assinala-os.
 //! A mesma verificação (`examinar`) serve o relatório de integridade.
 
 use super::caminhos::{self, NumeroInscricao};
@@ -24,6 +26,8 @@ pub(super) struct Registo {
     pub caminho_relativo: String,
     pub formato: String,
     pub tamanho: i64,
+    /// `None`: gravado antes da migração 0002.
+    pub sha256: Option<String>,
 }
 
 /// O que impede a leitura (ou o que o relatório de integridade reporta).
@@ -38,6 +42,8 @@ pub(super) enum Problema {
     Tamanho,
     Formato,
     Estrutura,
+    /// Conteúdo válido, mas diferente do que foi gravado (SHA-256).
+    Conteudo,
     Leitura(io::Error),
 }
 
@@ -47,7 +53,7 @@ pub fn ler(bd: &BaseDados, inscrito_id: i64, tipo: TipoDocumento) -> Result<Docu
     let registo = bd.com_ligacao(|c| {
         Ok(c.query_row(
             "SELECT i.numero_inscricao, d.nome_arquivo, d.caminho_relativo, d.formato,
-                    d.tamanho_original
+                    d.tamanho_original, d.sha256
                FROM documentos d JOIN inscritos i ON i.id = d.inscrito_id
               WHERE d.inscrito_id = ?1 AND d.tipo_documento = ?2",
             params![inscrito_id, tipo.valor_bd()],
@@ -60,6 +66,7 @@ pub fn ler(bd: &BaseDados, inscrito_id: i64, tipo: TipoDocumento) -> Result<Docu
                     caminho_relativo: r.get(2)?,
                     formato: r.get(3)?,
                     tamanho: r.get(4)?,
+                    sha256: r.get(5)?,
                 })
             },
         )
@@ -91,6 +98,9 @@ fn erro_de(p: Problema) -> ErroBd {
         Problema::Formato => ErroBd::DocInconsistente("formato diferente do registado"),
         Problema::Estrutura => {
             ErroBd::DocInconsistente("documento alterado no disco (validação falhou)")
+        }
+        Problema::Conteudo => {
+            ErroBd::DocInconsistente("documento diferente do que foi gravado (SHA-256)")
         }
     }
 }
@@ -159,6 +169,12 @@ pub(super) fn examinar(
             e.codigo()
         ));
         return Err(Problema::Estrutura);
+    }
+    if r.sha256
+        .as_ref()
+        .is_some_and(|h| *h != super::sha256_hex(&bytes))
+    {
+        return Err(Problema::Conteudo);
     }
     Ok(Some((formato, bytes)))
 }

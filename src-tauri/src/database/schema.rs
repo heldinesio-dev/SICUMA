@@ -18,6 +18,7 @@ const TRIGGERS: &[&str] = &[
     "trg_documentos_caminho_do_inscrito",
     "trg_documentos_eliminacao_protegida",
     "trg_documentos_imutavel",
+    "trg_documentos_sha256_obrigatorio",
     "trg_inscritos_eliminacao_protegida",
     "trg_inscritos_imutavel",
     "trg_inscritos_sem_data_futura",

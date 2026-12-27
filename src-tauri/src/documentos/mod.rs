@@ -26,6 +26,15 @@ pub const LIMITE_FOTOGRAFIA: u64 = 3 * 1024 * 1024;
 /// 4 MiB: tamanho máximo do BI em PDF (igual ao CHECK da tabela `documentos`).
 pub const LIMITE_BI: u64 = 4 * 1024 * 1024;
 
+/// SHA-256 em hexadecimal minúsculo (valor da coluna `sha256`).
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// Documento gravado e registado (resultado de `escrita::guardar`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentoGuardado {

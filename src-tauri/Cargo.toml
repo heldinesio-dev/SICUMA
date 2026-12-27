@@ -18,6 +18,8 @@ serde = { version = "1", features = ["derive"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 # Descompressão Flate das ObjStm e XRef streams do analisador PDF (já na árvore do Tauri).
 miniz_oxide = "0.8"
+# SHA-256 do conteúdo dos documentos (Etapa 04).
+sha2 = { version = "0.11", default-features = false }
 
 # Identidade física dos ficheiros em Windows (GetFileInformationByHandleEx / FILE_ID_INFO).
 # A versão 0.61.2 já está na árvore de dependências do Tauri em Windows.

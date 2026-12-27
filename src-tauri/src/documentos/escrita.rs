@@ -171,14 +171,15 @@ fn preparar<G: Ganchos>(
     // 4. Metadados (dentro da transacção; nada no disco ainda).
     let inserido = conn.execute(
         "INSERT INTO documentos (inscrito_id, tipo_documento, nome_arquivo, caminho_relativo,
-             formato, tamanho_original) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+             formato, tamanho_original, sha256) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             inscrito_id,
             tipo.valor_bd(),
             nome_arquivo,
             caminho_relativo,
             formato.extensao(),
-            tamanho as i64
+            tamanho as i64,
+            super::sha256_hex(bytes)
         ],
     );
     if let Err(rusqlite::Error::SqliteFailure(f, _)) = &inserido {

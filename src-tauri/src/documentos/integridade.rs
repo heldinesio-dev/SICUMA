@@ -36,6 +36,10 @@ pub enum TipoAnomalia {
     TamanhoDivergente,
     FormatoDivergente,
     EstruturaInvalida,
+    /// Conteúdo diferente do gravado (SHA-256). Só na verificação `Completa`.
+    ConteudoDivergente,
+    /// Gravado antes da migração 0002: o conteúdo não pode ser confirmado.
+    RegistoSemHash,
     LeituraFalhou,
     ElementoNaoRegular,
 }
@@ -89,7 +93,7 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
         let registos: Vec<Registo> = {
             let mut st = c.prepare(
                 "SELECT d.inscrito_id, d.tipo_documento, i.numero_inscricao, d.nome_arquivo,
-                        d.caminho_relativo, d.formato, d.tamanho_original
+                        d.caminho_relativo, d.formato, d.tamanho_original, d.sha256
                    FROM documentos d JOIN inscritos i ON i.id = d.inscrito_id
                   ORDER BY d.caminho_relativo",
             )?;
@@ -107,6 +111,7 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
                     caminho_relativo: r.get(4)?,
                     formato: r.get(5)?,
                     tamanho: r.get(6)?,
+                    sha256: r.get(7)?,
                 })
             })?;
             linhas.collect::<Result<_, _>>()?
@@ -130,6 +135,13 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
         // 1. Cada registo da BD contra o seu ficheiro.
         let completo = p == Profundidade::Completa;
         for r in &registos {
+            if r.sha256.is_none() {
+                rel.registar(
+                    TipoAnomalia::RegistoSemHash,
+                    r.caminho_relativo.clone(),
+                    Some(r.inscrito_id),
+                );
+            }
             if let Err(problema) = examinar(bd, r, completo) {
                 let tipo = match problema {
                     Problema::EmFalta => TipoAnomalia::RegistoSemFicheiro,
@@ -140,6 +152,7 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
                     Problema::Tamanho => TipoAnomalia::TamanhoDivergente,
                     Problema::Formato => TipoAnomalia::FormatoDivergente,
                     Problema::Estrutura => TipoAnomalia::EstruturaInvalida,
+                    Problema::Conteudo => TipoAnomalia::ConteudoDivergente,
                     Problema::Leitura(_) => TipoAnomalia::LeituraFalhou,
                 };
                 rel.registar(tipo, r.caminho_relativo.clone(), Some(r.inscrito_id));
