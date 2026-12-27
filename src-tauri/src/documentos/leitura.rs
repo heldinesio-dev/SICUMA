@@ -47,10 +47,14 @@ pub(super) enum Problema {
     Leitura(io::Error),
 }
 
-/// Lê o documento `tipo` do inscrito, com todas as verificações.
-pub fn ler(bd: &BaseDados, inscrito_id: i64, tipo: TipoDocumento) -> Result<DocumentoLido, ErroBd> {
+/// Metadados do documento `tipo` do inscrito, se estiver registado.
+fn obter_registo(
+    bd: &BaseDados,
+    inscrito_id: i64,
+    tipo: TipoDocumento,
+) -> Result<Option<Registo>, ErroBd> {
     // Mutex só durante a consulta; a leitura do ficheiro não precisa da BD.
-    let registo = bd.com_ligacao(|c| {
+    bd.com_ligacao(|c| {
         Ok(c.query_row(
             "SELECT i.numero_inscricao, d.nome_arquivo, d.caminho_relativo, d.formato,
                     d.tamanho_original, d.sha256
@@ -71,8 +75,12 @@ pub fn ler(bd: &BaseDados, inscrito_id: i64, tipo: TipoDocumento) -> Result<Docu
             },
         )
         .optional()?)
-    })?;
-    let registo = registo.ok_or_else(|| ErroBd::Validacao {
+    })
+}
+
+/// Lê o documento `tipo` do inscrito, com todas as verificações.
+pub fn ler(bd: &BaseDados, inscrito_id: i64, tipo: TipoDocumento) -> Result<DocumentoLido, ErroBd> {
+    let registo = obter_registo(bd, inscrito_id, tipo)?.ok_or_else(|| ErroBd::Validacao {
         codigo: "DOC_INEXISTENTE",
         mensagem: "Este inscrito não tem este documento.".into(),
     })?;
@@ -81,6 +89,43 @@ pub fn ler(bd: &BaseDados, inscrito_id: i64, tipo: TipoDocumento) -> Result<Docu
         Ok(None) => Err(ErroBd::DocInconsistente("leitura sem conteúdo")),
         Err(p) => Err(erro_de(p)),
     }
+}
+
+/// Estado de um documento para consulta. Verificação rápida (metadados, tamanho e assinatura):
+/// `Disponivel` não garante o conteúdo, que só `ler` e o relatório `Completa` confirmam.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoDocumento {
+    Disponivel {
+        formato: Formato,
+        tamanho: u64,
+    },
+    /// A BD não tem este documento.
+    NaoRegistado,
+    /// Registado, mas o ficheiro ou a pasta não existem.
+    EmFalta,
+    /// O que está no disco não corresponde ao registo.
+    Divergente,
+    /// Existe, mas não foi possível lê-lo (permissões, disco).
+    Ilegivel,
+}
+
+pub fn estado(
+    bd: &BaseDados,
+    inscrito_id: i64,
+    tipo: TipoDocumento,
+) -> Result<EstadoDocumento, ErroBd> {
+    let Some(r) = obter_registo(bd, inscrito_id, tipo)? else {
+        return Ok(EstadoDocumento::NaoRegistado);
+    };
+    Ok(match examinar(bd, &r, false) {
+        Ok(_) => match (Formato::de_texto(&r.formato), u64::try_from(r.tamanho)) {
+            (Some(formato), Ok(tamanho)) => EstadoDocumento::Disponivel { formato, tamanho },
+            _ => EstadoDocumento::Divergente,
+        },
+        Err(Problema::EmFalta) => EstadoDocumento::EmFalta,
+        Err(Problema::Leitura(_)) => EstadoDocumento::Ilegivel,
+        Err(_) => EstadoDocumento::Divergente,
+    })
 }
 
 fn erro_de(p: Problema) -> ErroBd {

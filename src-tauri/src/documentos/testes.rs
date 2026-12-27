@@ -4192,10 +4192,11 @@ mod leitura_f5 {
     #[test]
     fn integridade_sem_anomalias_nos_dois_modos() {
         let (_t, bd) = cenario();
+        guardar(&bd, 2, TipoDocumento::Bi, &fixture("pdf/quartz_texto.pdf")).unwrap();
         for p in [Profundidade::Rapida, Profundidade::Completa] {
             let r = verificar(&bd, p).unwrap();
             assert!(r.sem_anomalias(), "{p:?}: {:?}", r.anomalias);
-            assert_eq!((r.registos, r.ficheiros), (3, 3));
+            assert_eq!((r.registos, r.ficheiros), (4, 4));
             assert!(!r.truncado);
         }
         // Sem documentos/ nem registos: também sem anomalias.
@@ -4264,10 +4265,17 @@ mod leitura_f5 {
         fs::write(&foto2, &png).unwrap();
         assert_eq!(
             tipos(&bd, Profundidade::Rapida),
-            vec![(
-                TipoAnomalia::FormatoDivergente,
-                "CAP0001_2026_00002/ft_cap0001_2026_00002.jpg".to_string()
-            )]
+            vec![
+                // O inscrito 2 do cenário não tem BI.
+                (
+                    TipoAnomalia::InscritoSemBi,
+                    "CAP0001_2026_00002".to_string()
+                ),
+                (
+                    TipoAnomalia::FormatoDivergente,
+                    "CAP0001_2026_00002/ft_cap0001_2026_00002.jpg".to_string()
+                )
+            ]
         );
         // Assinatura certa mas estrutura corrompida ⇒ só o modo Completo a detecta.
         let mut jpg = fixture("imagens/rgb8.jpg");
@@ -4369,6 +4377,7 @@ mod leitura_f5 {
             &fixture("imagens/rgb8.png"),
         )
         .unwrap();
+        guardar(&bd, id, TipoDocumento::Bi, &fixture("pdf/quartz_texto.pdf")).unwrap();
         assert!(verificar(&bd, Profundidade::Completa)
             .unwrap()
             .sem_anomalias());
@@ -4381,7 +4390,7 @@ mod leitura_f5 {
             )?;
             let tx = c.transaction()?;
             tx.execute_batch("DROP TRIGGER trg_documentos_imutavel")?;
-            let n = tx.execute("UPDATE documentos SET formato = 'jpg' WHERE inscrito_id = ?1", [id])?;
+            let n = tx.execute("UPDATE documentos SET formato = 'jpg' WHERE inscrito_id = ?1 AND tipo_documento = 'fotografia'", [id])?;
             assert_eq!(n, 1);
             tx.execute_batch(&sql_trigger)?;
             tx.commit()?;
@@ -4419,7 +4428,7 @@ mod leitura_f5 {
         let formato: String = bd
             .com_ligacao(|c| {
                 Ok(c.query_row(
-                    "SELECT formato FROM documentos WHERE inscrito_id = ?1",
+                    "SELECT formato FROM documentos WHERE inscrito_id = ?1 AND tipo_documento = 'fotografia'",
                     [id],
                     |r| r.get(0),
                 )?)
@@ -4753,8 +4762,17 @@ mod sha256_e04 {
         .unwrap();
         let original = jpg();
         guardar(&bd, 1, TipoDocumento::Fotografia, &original).unwrap();
+        let pdf = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pdf");
+        let pdf = fs::read(pdf.join("quartz_texto.pdf")).unwrap();
+        guardar(&bd, 1, TipoDocumento::Bi, &pdf).unwrap();
         let registado: String = bd
-            .com_ligacao(|c| Ok(c.query_row("SELECT sha256 FROM documentos", [], |r| r.get(0))?))
+            .com_ligacao(|c| {
+                Ok(c.query_row(
+                    "SELECT sha256 FROM documentos WHERE formato = 'jpg'",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })
             .unwrap();
         assert_eq!(registado, sha256_hex(&original));
         assert!(verificar(&bd, Profundidade::Completa)
@@ -4829,7 +4847,121 @@ mod sha256_e04 {
         for p in [Profundidade::Rapida, Profundidade::Completa] {
             let r = verificar(&bd, p).unwrap();
             assert_eq!(r.contagem(TipoAnomalia::RegistoSemHash), 1, "{p:?}");
-            assert_eq!(r.contagens.values().sum::<u64>(), 1, "{p:?}");
+            assert_eq!(r.contagem(TipoAnomalia::InscritoSemBi), 1, "{p:?}");
+            assert_eq!(r.contagens.values().sum::<u64>(), 2, "{p:?}");
         }
+    }
+}
+
+// ================================================================ Etapa 04, F4: diagnóstico e estado
+
+mod diagnostico_e04 {
+    use super::super::escrita::guardar;
+    use super::super::integridade::{verificar, Profundidade, TipoAnomalia};
+    use super::super::TipoDocumento;
+    use super::bd_nova;
+    use crate::database::BaseDados;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn fixture(nome: &str) -> Vec<u8> {
+        fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(nome),
+        )
+        .unwrap()
+    }
+
+    fn inscrever(bd: &BaseDados, seq: u32) -> i64 {
+        bd.com_ligacao(|c| {
+            c.execute(
+                "INSERT INTO inscritos (numero_inscricao, cap_codigo, ano_inscricao, sequencia,
+                     nome_completo, data_nascimento, estudante, telefone_principal,
+                     data_registo, registado_em)
+                 VALUES (printf('CAP0001/2026/%05d', ?1), 'CAP0001', 2026, ?1, 'Teste',
+                     '2000-01-01', 'nao', '9', '2026-01-02', '2026-01-02 10:00:00')",
+                [seq],
+            )?;
+            Ok(c.last_insert_rowid())
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn inscrito_incompleto_e_detectado_mesmo_sem_pasta() {
+        let (_t, bd) = bd_nova();
+        let (sem_nada, so_foto, so_bi) = (inscrever(&bd, 1), inscrever(&bd, 2), inscrever(&bd, 3));
+        let ver = || {
+            let r = verificar(&bd, Profundidade::Rapida).unwrap();
+            let v: Vec<_> = r
+                .anomalias
+                .into_iter()
+                .map(|a| (a.tipo, a.caminho_relativo, a.inscrito_id))
+                .collect();
+            v
+        };
+        assert_eq!(ver().len(), 6, "sem a pasta documentos/ no disco");
+        let foto = fixture("imagens/rgb8.png");
+        guardar(&bd, so_foto, TipoDocumento::Fotografia, &foto).unwrap();
+        guardar(
+            &bd,
+            so_bi,
+            TipoDocumento::Bi,
+            &fixture("pdf/quartz_texto.pdf"),
+        )
+        .unwrap();
+        let p = |n: u32| format!("CAP0001_2026_{n:05}");
+        assert_eq!(
+            ver(),
+            [
+                (TipoAnomalia::InscritoSemFotografia, p(1), Some(sem_nada)),
+                (TipoAnomalia::InscritoSemBi, p(1), Some(sem_nada)),
+                (TipoAnomalia::InscritoSemBi, p(2), Some(so_foto)),
+                (TipoAnomalia::InscritoSemFotografia, p(3), Some(so_bi)),
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pasta_ilegivel_e_reportada_sem_abortar_o_relatorio() {
+        use super::super::caminhos;
+        use std::os::unix::fs::PermissionsExt;
+        let (_t, bd) = bd_nova();
+        for seq in [1, 2] {
+            let id = inscrever(&bd, seq);
+            guardar(
+                &bd,
+                id,
+                TipoDocumento::Fotografia,
+                &fixture("imagens/rgb8.png"),
+            )
+            .unwrap();
+            guardar(&bd, id, TipoDocumento::Bi, &fixture("pdf/quartz_texto.pdf")).unwrap();
+        }
+        let docs = caminhos::pasta_documentos(&bd);
+        let modo = |p: &PathBuf, m| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+        // Anomalia na pasta 2: tem de continuar a ser reportada.
+        fs::write(docs.join("CAP0001_2026_00002/intruso"), b"x").unwrap();
+
+        let p1 = docs.join("CAP0001_2026_00001");
+        modo(&p1, 0o000);
+        let r = verificar(&bd, Profundidade::Rapida);
+        modo(&p1, 0o700);
+        let r = r.unwrap();
+        assert_eq!(
+            r.contagem(TipoAnomalia::LeituraFalhou),
+            3,
+            "a pasta e os seus dois documentos"
+        );
+        assert_eq!(r.contagem(TipoAnomalia::FicheiroSemRegisto), 1);
+        assert_eq!(r.contagens.values().sum::<u64>(), 4);
+
+        // A própria pasta documentos/ ilegível: relatório devolvido, não um erro.
+        modo(&docs, 0o000);
+        let r = verificar(&bd, Profundidade::Rapida);
+        modo(&docs, 0o700);
+        assert!(r.unwrap().contagem(TipoAnomalia::LeituraFalhou) >= 1);
     }
 }

@@ -1,4 +1,5 @@
-//! Cadastro de um inscrito (Etapa 04): dados, fotografia e BI numa ÚNICA operação.
+//! Cadastro e consulta de um inscrito (Etapa 04). O cadastro regista dados, fotografia e BI numa
+//! ÚNICA operação.
 //!
 //! Ou fica tudo registado, ou nada: o INSERT do inscrito corre dentro da transacção de
 //! `escrita::gravar_com`, que grava os dois documentos, faz um só COMMIT e compensa as falhas.
@@ -10,9 +11,10 @@ use crate::database::validacao::{validar_datas_inscricao, Data};
 use crate::database::{configuracao, BaseDados};
 use crate::documentos::caminhos::{self, NumeroInscricao};
 use crate::documentos::escrita::{self, Ganchos, SemGanchos};
+use crate::documentos::leitura::{self, EstadoDocumento};
 use crate::documentos::{DocumentoGuardado, TipoDocumento};
 use crate::errors::{registar, ErroBd};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -228,13 +230,67 @@ fn proximo_numero(
     ))
 }
 
+/// Inscrito registado e o estado dos seus documentos. Sem `Debug` (dados pessoais).
+pub struct Inscrito {
+    pub id: i64,
+    pub numero_inscricao: String,
+    /// `AAAA-MM-DD`.
+    pub data_registo: String,
+    pub dados: DadosInscrito,
+    pub fotografia: EstadoDocumento,
+    pub bi: EstadoDocumento,
+}
+
+/// Consulta um inscrito. Só de leitura; não devolve o conteúdo dos documentos (ver
+/// `leitura::ler`). Um documento com problemas não impede a consulta dos dados.
+pub fn consultar(bd: &BaseDados, inscrito_id: i64) -> Result<Inscrito, ErroBd> {
+    let (numero_inscricao, data_registo, dados) = bd
+        .com_ligacao(|c| {
+            Ok(c.query_row(
+                "SELECT numero_inscricao, data_registo, nome_completo, data_nascimento, estudante,
+                        classe_escolar, escola, profissao, morada, telefone_principal,
+                        telefone_alternativo, telefone_responsavel
+                   FROM inscritos WHERE id = ?1",
+                [inscrito_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        DadosInscrito {
+                            nome_completo: r.get(2)?,
+                            data_nascimento: r.get(3)?,
+                            estudante: r.get::<_, String>(4)? == "sim",
+                            classe_escolar: r.get(5)?,
+                            escola: r.get(6)?,
+                            profissao: r.get(7)?,
+                            morada: r.get(8)?,
+                            telefone_principal: r.get(9)?,
+                            telefone_alternativo: r.get(10)?,
+                            telefone_responsavel: r.get(11)?,
+                        },
+                    ))
+                },
+            )
+            .optional()?)
+        })?
+        .ok_or_else(|| invalido("INSCRITO_INEXISTENTE", "O inscrito indicado não existe."))?;
+    Ok(Inscrito {
+        id: inscrito_id,
+        numero_inscricao,
+        data_registo,
+        dados,
+        fotografia: leitura::estado(bd, inscrito_id, TipoDocumento::Fotografia)?,
+        bi: leitura::estado(bd, inscrito_id, TipoDocumento::Bi)?,
+    })
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
     use crate::documentos::escrita::{ModoCommit, Ponto};
     use crate::documentos::integridade::{verificar, Profundidade, TipoAnomalia};
     use crate::documentos::plataforma::{identidade, Identidade};
-    use crate::documentos::{leitura, Formato};
+    use crate::documentos::Formato;
     use std::cell::Cell;
     use std::fs;
     use std::io;
@@ -544,5 +600,83 @@ mod testes {
         assert!(verificar(&bd, Profundidade::Completa)
             .unwrap()
             .sem_anomalias());
+    }
+
+    #[test]
+    fn consulta_devolve_dados_e_estado_de_cada_documento() {
+        let (_t, bd) = bd_nova();
+        let mut d = adulto();
+        d.estudante = true;
+        d.classe_escolar = "9.ª".into();
+        d.escola = "Escola Fictícia".into();
+        d.profissao = "Profissão".into();
+        d.morada = "Morada".into();
+        d.telefone_alternativo = "922222222".into();
+        d.telefone_responsavel = "911111111".into();
+        let c = cadastrar(&bd, &d, &png(), &pdf()).unwrap();
+        let ver = || consultar(&bd, c.inscrito_id).ok().unwrap();
+
+        let i = ver();
+        assert_eq!(i.id, c.inscrito_id);
+        assert_eq!(
+            (&i.numero_inscricao, &i.data_registo),
+            (&c.numero_inscricao, &c.data_registo)
+        );
+        let campos = |d: &DadosInscrito| {
+            [
+                d.nome_completo.clone(),
+                d.data_nascimento.clone(),
+                d.estudante.to_string(),
+                d.classe_escolar.clone(),
+                d.escola.clone(),
+                d.profissao.clone(),
+                d.morada.clone(),
+                d.telefone_principal.clone(),
+                d.telefone_alternativo.clone(),
+                d.telefone_responsavel.clone(),
+            ]
+        };
+        assert_eq!(campos(&i.dados), campos(&d), "cada campo no seu lugar");
+        assert_eq!(
+            (i.fotografia, i.bi),
+            (
+                EstadoDocumento::Disponivel {
+                    formato: Formato::Png,
+                    tamanho: png().len() as u64
+                },
+                EstadoDocumento::Disponivel {
+                    formato: Formato::Pdf,
+                    tamanho: pdf().len() as u64
+                }
+            )
+        );
+
+        // Problemas nos documentos não impedem a consulta dos dados.
+        let docs = caminhos::pasta_documentos(&bd);
+        let caminho = |n: usize| docs.join(&c.documentos[n].caminho_relativo);
+        fs::write(caminho(0), b"alterado").unwrap();
+        fs::remove_file(caminho(1)).unwrap();
+        let i = ver();
+        assert_eq!(
+            (i.fotografia, i.bi),
+            (EstadoDocumento::Divergente, EstadoDocumento::EmFalta)
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(caminho(0), fs::Permissions::from_mode(0o000)).unwrap();
+            assert_eq!(ver().fotografia, EstadoDocumento::Ilegivel);
+        }
+
+        // Inscrito sem documentos (não acontece pelo cadastro) e inscrito inexistente.
+        bd.com_ligacao(|c| inserir(c, &docs, &adulto()).map(|_| ()))
+            .unwrap();
+        let i = consultar(&bd, c.inscrito_id + 1).ok().unwrap();
+        assert_eq!(
+            (i.fotografia, i.bi),
+            (EstadoDocumento::NaoRegistado, EstadoDocumento::NaoRegistado)
+        );
+        let e = consultar(&bd, 999).err().unwrap();
+        assert_eq!(e.codigo(), "INSCRITO_INEXISTENTE");
     }
 }

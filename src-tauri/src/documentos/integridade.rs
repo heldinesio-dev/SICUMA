@@ -12,6 +12,8 @@ use crate::database::BaseDados;
 use crate::errors::ErroBd;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
+use std::path::Path;
 
 /// Máximo de anomalias listadas (R3); as contagens por tipo são sempre completas.
 pub const LIMITE_ANOMALIAS: usize = 10_000;
@@ -29,6 +31,10 @@ pub enum TipoAnomalia {
     RegistoSemFicheiro,
     /// Metadados incoerentes com o número de inscrição (só por adulteração da BD).
     RegistoIncoerente,
+    /// Inscrito sem fotografia registada (o cadastro exige-a sempre).
+    InscritoSemFotografia,
+    /// Inscrito sem BI registado (o cadastro exige-o sempre).
+    InscritoSemBi,
     FicheiroSemRegisto,
     PastaDesconhecida,
     PastaIncompleta,
@@ -87,6 +93,10 @@ impl RelatorioIntegridade {
     }
 }
 
+fn listar(pasta: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    fs::read_dir(pasta)?.collect()
+}
+
 pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade, ErroBd> {
     bd.com_ligacao(|c| {
         // Só SELECT.
@@ -116,21 +126,36 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
             })?;
             linhas.collect::<Result<_, _>>()?
         };
-        let mut pastas_inscritos: Vec<String> = {
-            let mut st = c.prepare("SELECT numero_inscricao FROM inscritos")?;
-            let linhas = st.query_map([], |r| r.get::<_, String>(0))?;
-            linhas
-                .collect::<Result<Vec<_>, _>>()?
-                .into_iter()
-                .map(|n| n.replace('/', "_"))
-                .collect()
+        // (pasta, id, tem fotografia, tem BI), ordenado por pasta.
+        let mut inscritos: Vec<(String, i64, bool, bool)> = {
+            let mut st = c.prepare(
+                "SELECT replace(i.numero_inscricao, '/', '_'), i.id,
+                        coalesce(max(d.tipo_documento = 'fotografia'), 0),
+                        coalesce(max(d.tipo_documento = 'BI'), 0)
+                   FROM inscritos i LEFT JOIN documentos d ON d.inscrito_id = i.id
+                  GROUP BY i.id",
+            )?;
+            let linhas = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+            linhas.collect::<Result<_, _>>()?
         };
-        pastas_inscritos.sort();
+        inscritos.sort();
 
         let mut rel = RelatorioIntegridade {
             registos: registos.len() as u64,
             ..Default::default()
         };
+
+        // 0. Inscritos incompletos (detectados mesmo sem pasta no disco).
+        for (pasta, id, fotografia, bi) in &inscritos {
+            for (presente, tipo) in [
+                (fotografia, TipoAnomalia::InscritoSemFotografia),
+                (bi, TipoAnomalia::InscritoSemBi),
+            ] {
+                if !presente {
+                    rel.registar(tipo, pasta.clone(), Some(*id));
+                }
+            }
+        }
 
         // 1. Cada registo da BD contra o seu ficheiro.
         let completo = p == Profundidade::Completa;
@@ -172,10 +197,17 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
                 return Ok(rel);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(rel),
-            Err(e) => return Err(e.into()),
+            Err(_) => {
+                rel.registar(TipoAnomalia::LeituraFalhou, String::new(), None);
+                return Ok(rel);
+            }
         }
-        for entrada in fs::read_dir(&documentos)? {
-            let entrada = entrada?;
+        // Uma pasta ilegível é reportada e não impede a verificação do resto.
+        let Ok(entradas) = listar(&documentos) else {
+            rel.registar(TipoAnomalia::LeituraFalhou, String::new(), None);
+            return Ok(rel);
+        };
+        for entrada in entradas {
             let nome = entrada.file_name().to_string_lossy().into_owned();
             let caminho = entrada.path();
             if !plataforma::e_pasta_real(&caminho).unwrap_or(false) {
@@ -189,14 +221,19 @@ pub fn verificar(bd: &BaseDados, p: Profundidade) -> Result<RelatorioIntegridade
             }
             let valida = nome.contains('_')
                 && NumeroInscricao::analisar(&nome.replace('_', "/")).is_ok()
-                && pastas_inscritos.binary_search(&nome).is_ok();
+                && inscritos
+                    .binary_search_by(|i| i.0.as_str().cmp(&nome))
+                    .is_ok();
             if !valida {
                 rel.registar(TipoAnomalia::PastaDesconhecida, nome, None);
                 continue; // nunca se percorre uma pasta desconhecida
             }
+            let Ok(ficheiros) = listar(&caminho) else {
+                rel.registar(TipoAnomalia::LeituraFalhou, nome, None);
+                continue;
+            };
             let mut registados = 0usize;
-            for f in fs::read_dir(&caminho)? {
-                let f = f?;
+            for f in ficheiros {
                 let fnome = f.file_name().to_string_lossy().into_owned();
                 let relativo = format!("{nome}/{fnome}");
                 if conhecidos.binary_search(&relativo.as_str()).is_ok() {
