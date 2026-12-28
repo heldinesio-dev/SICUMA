@@ -25,7 +25,11 @@ autorizacao.json
 autorizacao.nova.json
 .env
 .env.*
-.claude/settings.local.json
+
+# Ferramentas de assistência (só neste computador)
+.agents/
+.claude/
+skills-lock.json
 
 # Registos e ficheiros temporários
 *.log
