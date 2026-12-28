@@ -1,9 +1,9 @@
 //! Configuração local da instalação (pares chave/valor). O frontend lê todos os pares e só grava os
-//! dados da CAP, em conjunto (`guardar_cap`). Ainda sem autorização: depende da autenticação.
+//! dados da CAP, em conjunto (`guardar_cap`). O Command exige o código de autorização.
 
 use crate::errors::ErroBd;
-use crate::models::{ConfiguracaoCap, ItemConfiguracao};
-use rusqlite::{Connection, TransactionBehavior};
+use crate::models::{ConfiguracaoCap, ItemConfiguracao, UnidadeEmissora};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
 pub const CHAVES: &[&str] = &[
     "cap.codigo",
@@ -29,9 +29,15 @@ fn codigo_cap_valido(valor: &str) -> bool {
     valor.len() == 7 && valor.starts_with("CAP") && valor[3..].bytes().all(|b| b.is_ascii_digit())
 }
 
+/// Impressão digital do ficheiro de autorização (ver `codigo_autorizacao`). Não é uma das `CHAVES`,
+/// por isso `definir` recusa-a, e nunca sai para o frontend.
+pub(crate) const CHAVE_AUTORIZACAO: &str = "seguranca.autorizacao_sha256";
+
+/// Pares que o frontend pode ver.
 pub fn ler_todas(conn: &Connection) -> Result<Vec<ItemConfiguracao>, ErroBd> {
-    let mut st = conn.prepare("SELECT chave, valor FROM configuracao ORDER BY chave")?;
-    let linhas = st.query_map([], |r| {
+    let mut st =
+        conn.prepare("SELECT chave, valor FROM configuracao WHERE chave <> ?1 ORDER BY chave")?;
+    let linhas = st.query_map([CHAVE_AUTORIZACAO], |r| {
         Ok(ItemConfiguracao {
             chave: r.get(0)?,
             valor: r.get(1)?,
@@ -89,7 +95,7 @@ pub fn definir(conn: &Connection, chave: &str, valor: &str) -> Result<(), ErroBd
     Ok(())
 }
 
-/// Grava os dados da CAP: ficam os cinco, ou nenhum.
+/// Grava os dados da CAP: ficam os cinco, ou nenhum. Se mudarem, acrescenta-os ao histórico.
 pub fn guardar_cap(conn: &mut Connection, cap: &ConfiguracaoCap) -> Result<(), ErroBd> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     for (chave, valor, codigo, mensagem) in [
@@ -133,7 +139,45 @@ pub fn guardar_cap(conn: &mut Connection, cap: &ConfiguracaoCap) -> Result<(), E
             _ => e,
         })?;
     }
+    // Lidos da BD: já aparados. `sqlite_sequence` guarda o maior id alguma vez usado.
+    tx.execute(
+        "INSERT INTO cap_historico (ultimo_inscrito_id, provincia, municipio, divisao, responsavel)
+         SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'inscritos'), 0),
+                p.valor, m.valor, d.valor, r.valor
+           FROM configuracao p, configuracao m, configuracao d, configuracao r
+          WHERE p.chave = 'cap.provincia' AND m.chave = 'cap.municipio'
+            AND d.chave = 'cap.divisao'   AND r.chave = 'cap.responsavel'
+            AND (p.valor, m.valor, d.valor, r.valor) IS NOT
+                (SELECT provincia, municipio, divisao, responsavel
+                   FROM cap_historico ORDER BY id DESC LIMIT 1)",
+        [],
+    )?;
     Ok(tx.commit()?)
+}
+
+/// Dados da CAP que valiam quando o inscrito foi registado. Um inscrito anterior à primeira
+/// configuração usa a primeira que houve. `None`: a CAP nunca foi configurada.
+pub fn unidade_do_inscrito(
+    conn: &Connection,
+    inscrito_id: i64,
+) -> Result<Option<UnidadeEmissora>, ErroBd> {
+    Ok(conn
+        .query_row(
+            "SELECT provincia, municipio, divisao, responsavel FROM cap_historico
+              ORDER BY ultimo_inscrito_id < ?1 DESC,
+                       CASE WHEN ultimo_inscrito_id < ?1 THEN -id ELSE id END
+              LIMIT 1",
+            [inscrito_id],
+            |r| {
+                Ok(UnidadeEmissora {
+                    provincia: r.get(0)?,
+                    municipio: r.get(1)?,
+                    divisao: r.get(2)?,
+                    responsavel: r.get(3)?,
+                })
+            },
+        )
+        .optional()?)
 }
 
 /// A CAP só está configurada depois de `guardar_cap`: a migração cria apenas `cap.codigo`, com um

@@ -4832,7 +4832,7 @@ mod sha256_e04 {
         }
         let bd = BaseDados::abrir(t.path()).unwrap();
         bd.com_ligacao(|c| {
-            assert_eq!(migrations::versao_actual(c)?, 2);
+            assert_eq!(migrations::versao_actual(c)?, migrations::ULTIMA_VERSAO);
             let linha: (String, i64, Option<String>) = c.query_row(
                 "SELECT caminho_relativo, tamanho_original, sha256 FROM documentos",
                 [],

@@ -189,7 +189,7 @@ fn permissoes_privadas() {
 fn migracao_inicial_cria_o_esquema_completo() {
     let raiz = raiz_nova();
     let c = bd_migrada(raiz.path());
-    assert_eq!(migrations::versao_actual(&c).unwrap(), 2);
+    assert_eq!(migrations::versao_actual(&c).unwrap(), 3);
     let app_id: i32 = c
         .pragma_query_value(None, "application_id", |r| r.get(0))
         .unwrap();
@@ -256,12 +256,12 @@ fn actualizacao_de_versao_aplica_so_o_pendente_e_preserva_dados() {
 
     let lista =
         migracoes_com("CREATE TABLE teste_v2 (x INTEGER); INSERT INTO teste_v2 VALUES (7);");
-    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 3);
+    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 4);
     assert_eq!(contar(&c, "inscritos"), 1, "dados preservados");
     assert_eq!(contar(&c, "teste_v2"), 1);
 
     // Reaplicar não executa de novo (se executasse, o CREATE TABLE falharia).
-    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 3);
+    assert_eq!(migrations::aplicar(&mut c, &lista).unwrap(), 4);
     assert_eq!(contar(&c, "teste_v2"), 1);
 }
 
@@ -272,7 +272,7 @@ fn migracao_falhada_faz_rollback_e_mantem_a_versao() {
     let lista =
         migracoes_com("CREATE TABLE parcial (x INTEGER); SELECT * FROM tabela_inexistente;");
     assert_eq!(codigo(migrations::aplicar(&mut c, &lista)), "BD_MIGRACAO");
-    assert_eq!(migrations::versao_actual(&c).unwrap(), 2);
+    assert_eq!(migrations::versao_actual(&c).unwrap(), 3);
     let existe: i64 = c
         .query_row(
             "SELECT count(*) FROM sqlite_master WHERE name = 'parcial'",
@@ -323,7 +323,7 @@ fn reabertura_preserva_dados_e_nao_repete_migracoes() {
     } // ligação fechada
     let bd = BaseDados::abrir(raiz.path()).unwrap();
     bd.com_ligacao(|c| {
-        assert_eq!(migrations::versao_actual(c).unwrap(), 2);
+        assert_eq!(migrations::versao_actual(c).unwrap(), 3);
         assert_eq!(contar(c, "inscritos"), 1);
         assert_eq!(
             configuracao::ler(c, "cap.nome").unwrap().as_deref(),
@@ -517,12 +517,12 @@ fn estado_de_diagnostico_nao_expoe_caminhos() {
             e.total_inscritos,
             e.motivo
         ),
-        (true, Some(2), "ok", Some(1), None)
+        (true, Some(3), "ok", Some(1), None)
     );
     let json = serde_json::to_string(&e).unwrap();
     assert_eq!(
         json,
-        r#"{"disponivel":true,"versaoEsquema":2,"integridade":"ok","totalInscritos":1,"motivo":null}"#
+        r#"{"disponivel":true,"versaoEsquema":3,"integridade":"ok","totalInscritos":1,"motivo":null}"#
     );
     assert!(!json.contains('/'));
 }
@@ -1265,6 +1265,87 @@ fn dados_da_cap_gravam_se_todos_ou_nenhum() {
         ler(&c, "cap.divisao").unwrap().as_deref(),
         Some("ã".repeat(80).as_str())
     );
+}
+
+fn divisao_de(c: &Connection, id: i64) -> Option<String> {
+    configuracao::unidade_do_inscrito(c, id)
+        .unwrap()
+        .map(|u| u.divisao)
+}
+
+#[test]
+fn cada_inscrito_mantem_os_dados_da_cap_da_sua_altura() {
+    let raiz = raiz_nova();
+    let mut c = bd_migrada(raiz.path());
+    let guardar = |c: &mut Connection, divisao: &str| {
+        let mut cap = configuracao::cap_de_teste("CAP0001");
+        cap.divisao = divisao.into();
+        configuracao::guardar_cap(c, &cap).unwrap();
+    };
+    // Inscrito 1: registado antes de haver configuração.
+    inserir(&c, &adulto(1)).unwrap();
+    assert_eq!(divisao_de(&c, 1), None);
+    guardar(&mut c, "  A  ");
+    inserir(&c, &adulto(2)).unwrap();
+    inserir(&c, &adulto(3)).unwrap();
+    guardar(&mut c, "A"); // sem alterações: não cria versão
+    assert_eq!(contar(&c, "cap_historico"), 1);
+    // Duas mudanças seguidas: vale a última.
+    guardar(&mut c, "B");
+    guardar(&mut c, "C");
+    inserir(&c, &adulto(4)).unwrap();
+    guardar(&mut c, "A"); // voltar a um valor antigo é uma versão nova
+    inserir(&c, &adulto(5)).unwrap();
+    let todas: Vec<_> = (1..=5).map(|id| divisao_de(&c, id).unwrap()).collect();
+    assert_eq!(todas, ["A", "A", "A", "C", "A"]);
+    assert_eq!(contar(&c, "cap_historico"), 4);
+
+    // Uma gravação recusada não deixa rasto.
+    let mut ma = configuracao::cap_de_teste("CAP0002");
+    ma.divisao = "D".into();
+    assert_eq!(
+        codigo(configuracao::guardar_cap(&mut c, &ma)),
+        "CAP_CODIGO_BLOQUEADO"
+    );
+    assert_eq!(contar(&c, "cap_historico"), 4);
+    for sql in [
+        "UPDATE cap_historico SET divisao = 'X'",
+        "DELETE FROM cap_historico",
+        "INSERT OR REPLACE INTO cap_historico SELECT * FROM cap_historico WHERE id = 1",
+    ] {
+        falha(c.execute(sql, []), "SICUMA:IMUTAVEL");
+    }
+}
+
+#[test]
+fn migracao_0003_aproveita_a_configuracao_existente() {
+    for configurada in [true, false] {
+        let raiz = raiz_nova();
+        let mut c = connection::abrir(raiz.path(), migrations::ULTIMA_VERSAO).unwrap();
+        migrations::aplicar(&mut c, &migrations::MIGRACOES[..2]).unwrap();
+        inserir(&c, &adulto(1)).unwrap();
+        if configurada {
+            for chave in ["provincia", "municipio", "divisao", "responsavel"] {
+                configuracao::definir(&c, &format!("cap.{chave}"), "Antiga").unwrap();
+            }
+        }
+        assert_eq!(
+            migrations::aplicar(&mut c, migrations::MIGRACOES).unwrap(),
+            3
+        );
+        schema::verificar(&c).unwrap();
+        assert_eq!(contar(&c, "inscritos"), 1);
+        let esperada = configurada.then(|| "Antiga".to_string());
+        assert_eq!(divisao_de(&c, 1), esperada);
+        // A mudança seguinte já não altera o inscrito antigo.
+        configuracao::guardar_cap(&mut c, &configuracao::cap_de_teste("CAP0001")).unwrap();
+        let esperada = if configurada {
+            "Antiga"
+        } else {
+            "Divisão Fictícia"
+        };
+        assert_eq!(divisao_de(&c, 1).as_deref(), Some(esperada));
+    }
 }
 
 #[test]

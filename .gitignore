@@ -20,6 +20,9 @@ build/
 *.sqlite3
 
 # Segredos e configuração local
+/config/
+autorizacao.json
+autorizacao.nova.json
 .env
 .env.*
 .claude/settings.local.json

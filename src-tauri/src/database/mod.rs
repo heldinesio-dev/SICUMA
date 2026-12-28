@@ -15,6 +15,7 @@ pub mod validacao;
 #[cfg(test)]
 mod testes;
 
+use crate::codigo_autorizacao::Tentativas;
 use crate::errors::{registar, ErroBd};
 use crate::models::EstadoBaseDados;
 use rusqlite::Connection;
@@ -26,6 +27,8 @@ pub struct BaseDados {
     ligacao: Arc<Mutex<Connection>>,
     /// Raiz de dados canónica, partilhada pela base de dados e pelos documentos (Etapa 03).
     raiz: Arc<Path>,
+    /// Falhas do código de autorização, partilhadas por todos os clones.
+    pub(crate) tentativas: Arc<Mutex<Tentativas>>,
 }
 
 /// Estado gerido pelo Tauri. Se a inicialização falhar a aplicação arranca na mesma, com a base
@@ -33,6 +36,16 @@ pub struct BaseDados {
 pub enum Estado {
     Disponivel(BaseDados),
     Indisponivel(&'static str),
+}
+
+impl Estado {
+    /// A base de dados, ou o erro `BD_INDISPONIVEL`.
+    pub fn disponivel(&self) -> Result<BaseDados, ErroBd> {
+        match self {
+            Self::Disponivel(bd) => Ok(bd.clone()),
+            Self::Indisponivel(_) => Err(ErroBd::Indisponivel),
+        }
+    }
 }
 
 impl BaseDados {
@@ -51,6 +64,7 @@ impl BaseDados {
         Ok(Self {
             ligacao: Arc::new(Mutex::new(conn)),
             raiz: Arc::from(raiz),
+            tentativas: Arc::default(),
         })
     }
 

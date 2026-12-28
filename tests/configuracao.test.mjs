@@ -2,8 +2,8 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { guardarConfiguracaoCap } from "../src/js/services/sistema-nativo.js";
-import { dadosDaCap, validarCap, campoDoErroCap } from "../src/js/utils/cap.js";
+import { guardarConfiguracaoCap, definirCodigoAutorizacao, alterarCodigoAutorizacao } from "../src/js/services/sistema-nativo.js";
+import { dadosDaCap, validarCap, campoDoErroCap, validarCodigoNovo } from "../src/js/utils/cap.js";
 
 afterEach(() => { delete globalThis.__TAURI__; });
 
@@ -33,9 +33,28 @@ test("todos os códigos de erro da CAP no Rust têm um campo no ecrã", () => {
   for (const c of codigos) assert.ok(campoDoErroCap(c), c);
 });
 
-test("guardar envia os dados em `cap`", async () => {
+test("guardar envia os dados em `cap` e o código", async () => {
   let recebido;
   globalThis.__TAURI__ = { core: { invoke: async (...a) => { recebido = a; return null; } } };
-  await guardarConfiguracaoCap(cap);
-  assert.deepEqual(recebido, ["guardar_configuracao_cap", { cap }]);
+  await guardarConfiguracaoCap(cap, "código-fictício");
+  assert.deepEqual(recebido, ["guardar_configuracao_cap", { cap, autorizacao: "código-fictício" }]);
+});
+
+test("código novo: tamanho em caracteres, espaços e repetição", () => {
+  assert.deepEqual(validarCodigoNovo("ção-çãõé", "ção-çãõé"), {});
+  assert.deepEqual(validarCodigoNovo("a".repeat(128), "a".repeat(128)), {});
+  for (const mau of ["", "1234567", "a".repeat(129), " 12345678", "12345678 "]) assert.ok(validarCodigoNovo(mau, mau).novo, mau);
+  assert.deepEqual(Object.keys(validarCodigoNovo("12345678", "12345679")), ["repetido"]);
+});
+
+test("mudar o código: resposta perdida avisa para experimentar o novo; erro do Rust passa intacto", async () => {
+  const consola = console.error; console.error = () => {};
+  globalThis.__TAURI__ = { core: { invoke: async () => { throw "canal fechado"; } } };
+  try {
+    for (const pedido of [() => definirCodigoAutorizacao("12345678"), () => alterarCodigoAutorizacao("12345678", "87654321")]) {
+      await assert.rejects(pedido, (e) => e.codigo === "AUTORIZACAO_INCERTA" && e.message.includes("Experimente o código novo"));
+    }
+  } finally { console.error = consola; }
+  globalThis.__TAURI__ = { core: { invoke: async () => { throw { tipo: "validacao", codigo: "AUTORIZACAO_RECUSADA", mensagem: "m" }; } } };
+  await assert.rejects(alterarCodigoAutorizacao("a", "b"), (e) => e.codigo === "AUTORIZACAO_RECUSADA");
 });

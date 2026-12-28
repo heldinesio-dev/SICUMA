@@ -4,20 +4,13 @@
 use super::base_dados::em_bloco;
 use crate::cadastro;
 use crate::consulta;
-use crate::database::{BaseDados, Estado};
+use crate::database::{configuracao, BaseDados, Estado};
 use crate::documentos::leitura::{self, EstadoDocumento};
 use crate::documentos::TipoDocumento;
 use crate::errors::{registar, ErroApp, ErroBd};
 use crate::models::{FichaInscrito, InscritoResumo, Painel};
 use tauri::ipc::Response;
 use tauri::State;
-
-fn disponivel(estado: &Estado) -> Result<BaseDados, ErroApp> {
-    match estado {
-        Estado::Disponivel(bd) => Ok(bd.clone()),
-        Estado::Indisponivel(_) => Err(ErroBd::Indisponivel.into()),
-    }
-}
 
 fn texto_estado(e: EstadoDocumento) -> &'static str {
     match e {
@@ -38,13 +31,14 @@ fn ficha(bd: &BaseDados, inscrito_id: i64) -> Result<FichaInscrito, ErroBd> {
         dados: i.dados,
         fotografia: texto_estado(i.fotografia),
         bi: texto_estado(i.bi),
+        unidade: bd.com_ligacao(|c| configuracao::unidade_do_inscrito(c, inscrito_id))?,
     })
 }
 
 #[tauri::command]
 pub async fn listar_inscritos(estado: State<'_, Estado>) -> Result<Vec<InscritoResumo>, ErroApp> {
     registar("IPC: listar_inscritos");
-    let bd = disponivel(&estado)?;
+    let bd = estado.disponivel()?;
     em_bloco(move || consulta::listar(&bd)).await
 }
 
@@ -54,7 +48,7 @@ pub async fn consultar_inscrito(
     estado: State<'_, Estado>,
 ) -> Result<FichaInscrito, ErroApp> {
     registar("IPC: consultar_inscrito");
-    let bd = disponivel(&estado)?;
+    let bd = estado.disponivel()?;
     em_bloco(move || ficha(&bd, inscrito_id)).await
 }
 
@@ -65,7 +59,7 @@ pub async fn ler_fotografia(
     estado: State<'_, Estado>,
 ) -> Result<Response, ErroApp> {
     registar("IPC: ler_fotografia");
-    let bd = disponivel(&estado)?;
+    let bd = estado.disponivel()?;
     em_bloco(move || leitura::ler(&bd, inscrito_id, TipoDocumento::Fotografia))
         .await
         .map(|d| Response::new(d.bytes))
@@ -74,7 +68,7 @@ pub async fn ler_fotografia(
 #[tauri::command]
 pub async fn obter_painel(estado: State<'_, Estado>) -> Result<Painel, ErroApp> {
     registar("IPC: obter_painel");
-    let bd = disponivel(&estado)?;
+    let bd = estado.disponivel()?;
     em_bloco(move || consulta::painel(&bd)).await
 }
 
@@ -82,7 +76,6 @@ pub async fn obter_painel(estado: State<'_, Estado>) -> Result<Painel, ErroApp> 
 mod testes {
     use super::*;
     use crate::cadastro::DadosInscrito;
-    use crate::database::configuracao;
     use tempfile::TempDir;
 
     #[test]
@@ -117,7 +110,8 @@ mod testes {
         assert_eq!(json["dados"]["estudante"], false);
         assert_eq!(json["fotografia"], "disponivel");
         assert_eq!(json["bi"], "em_falta");
-        assert_eq!(json.as_object().unwrap().len(), 6);
+        assert_eq!(json["unidade"]["provincia"], "Província Fictícia");
+        assert_eq!(json.as_object().unwrap().len(), 7);
         assert!(!json.to_string().contains("pdf_cap"));
 
         let e = ficha(&bd, 999).err().unwrap();
@@ -126,9 +120,10 @@ mod testes {
 
     #[test]
     fn base_indisponivel_e_um_erro_e_nao_uma_lista_vazia() {
-        let e = disponivel(&Estado::Indisponivel("BD_CORROMPIDA"))
+        let e = Estado::Indisponivel("BD_CORROMPIDA")
+            .disponivel()
             .err()
             .unwrap();
-        assert_eq!(e.codigo, "BD_INDISPONIVEL");
+        assert_eq!(e.codigo(), "BD_INDISPONIVEL");
     }
 }

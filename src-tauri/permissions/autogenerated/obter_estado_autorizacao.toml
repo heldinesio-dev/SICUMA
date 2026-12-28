@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-obter-estado-autorizacao"
+description = "Enables the obter_estado_autorizacao command without any pre-configured scope."
+commands.allow = ["obter_estado_autorizacao"]
+
+[[permission]]
+identifier = "deny-obter-estado-autorizacao"
+description = "Denies the obter_estado_autorizacao command without any pre-configured scope."
+commands.deny = ["obter_estado_autorizacao"]

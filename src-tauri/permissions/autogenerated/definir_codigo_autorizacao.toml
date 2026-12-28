@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-definir-codigo-autorizacao"
+description = "Enables the definir_codigo_autorizacao command without any pre-configured scope."
+commands.allow = ["definir_codigo_autorizacao"]
+
+[[permission]]
+identifier = "deny-definir-codigo-autorizacao"
+description = "Denies the definir_codigo_autorizacao command without any pre-configured scope."
+commands.deny = ["definir_codigo_autorizacao"]

@@ -4,6 +4,7 @@ use crate::errors::ErroBd;
 use rusqlite::Connection;
 
 const TABELAS: &[&str] = &[
+    "cap_historico",
     "configuracao",
     "controlo_administrativo",
     "documentos",
@@ -11,6 +12,8 @@ const TABELAS: &[&str] = &[
 ];
 const INDICES: &[&str] = &["idx_inscritos_data_registo", "idx_inscritos_nome"];
 const TRIGGERS: &[&str] = &[
+    "trg_cap_historico_imutavel",
+    "trg_cap_historico_sem_delete",
     "trg_configuracao_cap_codigo_fixo",
     "trg_configuracao_cap_codigo_obrigatorio",
     "trg_controlo_sem_delete",

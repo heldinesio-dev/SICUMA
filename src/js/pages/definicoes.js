@@ -1,5 +1,8 @@
-import { obterConfiguracao, obterEstadoBaseDados, guardarConfiguracaoCap } from "../services/sistema-nativo.js";
-import { dadosDaCap, validarCap, campoDoErroCap } from "../utils/cap.js";
+import {
+  obterConfiguracao, obterEstadoBaseDados, guardarConfiguracaoCap,
+  obterEstadoAutorizacao, definirCodigoAutorizacao, alterarCodigoAutorizacao,
+} from "../services/sistema-nativo.js";
+import { dadosDaCap, validarCap, campoDoErroCap, validarCodigoNovo } from "../utils/cap.js";
 import { actualizarCap } from "../components/header.js";
 
 export async function init(root) {
@@ -18,6 +21,16 @@ export async function init(root) {
     campo(nome).setAttribute("aria-invalid", mensagem ? "true" : "false");
   }
 
+  // Campos fora do formulário da CAP: o erro fica em `#err-<id>`.
+  function erroEm(id, mensagem) {
+    const p = $(`#err-${id}`);
+    p.textContent = mensagem ?? "";
+    p.hidden = !mensagem;
+    $(`#${id}`).setAttribute("aria-invalid", mensagem ? "true" : "false");
+  }
+
+  // ---- dados da CAP ----
+  const autorizacao = $("#autorizacao");
   let porGuardar = null;
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -34,21 +47,41 @@ export async function init(root) {
     }
     porGuardar = cap;
     $("#dlg-cap-texto").textContent = campo("codigo").readOnly
-      ? "Os comprovativos passam a mostrar estes dados, incluindo os de inscritos anteriores."
+      ? "Estes dados passam a constar dos comprovativos dos próximos inscritos. Os anteriores mantêm os da sua data."
       : `Confirme o código ${cap.codigo}. Depois do primeiro inscrito já não pode ser alterado.`;
-    dialogo.returnValue = "";
     dialogo.showModal();
+    autorizacao.focus();
   });
 
-  dialogo.addEventListener("close", async () => {
-    if (dialogo.returnValue !== "guardar") return;
+  // O código não fica no ecrã, qualquer que seja a forma de fechar.
+  dialogo.addEventListener("close", () => { autorizacao.value = ""; erroEm("autorizacao", null); });
+  dialogo.addEventListener("cancel", (e) => { if (botao.disabled) e.preventDefault(); });
+  $("#dlg-cap-cancelar").addEventListener("click", () => { if (!botao.disabled) dialogo.close(); });
+
+  $("#form-autorizacao").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (botao.disabled) return;
+    if (!autorizacao.value) {
+      erroEm("autorizacao", "Indique o código de autorização.");
+      autorizacao.focus();
+      return;
+    }
+    erroEm("autorizacao", null);
     botao.disabled = true;
     try {
-      await guardarConfiguracaoCap(porGuardar);
+      await guardarConfiguracaoCap(porGuardar, autorizacao.value);
+      dialogo.close();
       campo("codigo").value = porGuardar.codigo;
       estado.textContent = "Configuração guardada.";
       actualizarCap();
     } catch (erro) {
+      if (["AUTORIZACAO_RECUSADA", "AUTORIZACAO_ESPERA"].includes(erro.codigo)) {
+        autorizacao.value = "";
+        erroEm("autorizacao", erro.message);
+        autorizacao.focus();
+        return;
+      }
+      dialogo.close();
       const nome = campoDoErroCap(erro.codigo);
       if (nome) {
         mostrarErro(nome, erro.message);
@@ -62,9 +95,66 @@ export async function init(root) {
     }
   });
 
-  let itens, bd;
+  // ---- código de autorização ----
+  const formCodigo = $("#form-codigo");
+  const botaoCodigo = formCodigo.querySelector('[type="submit"]');
+  const estadoCodigo = $("#codigo-estado");
+  const [actual, novo, repetido] = ["codigo-actual", "codigo-novo", "codigo-repetido"].map((id) => $(`#${id}`));
+  let definido = false;
+
+  function mostrarAutorizacao(situacao) {
+    definido = situacao === "definido";
+    const invalido = situacao === "invalido";
+    $("#aut-invalida").hidden = !invalido;
+    form.hidden = !definido && !invalido; // o código define-se antes dos dados
+    botao.hidden = botao.disabled = invalido;
+    formCodigo.hidden = invalido;
+    $("#campo-codigo-actual").hidden = !definido;
+    $("#codigo-explicacao").textContent = definido
+      ? "Pedido sempre que se guardam os dados da CAP."
+      : "Defina-o antes de configurar a CAP. Guarde-o em local seguro: se o esquecer, não é possível recuperá-lo.";
+    botaoCodigo.textContent = definido ? "Alterar código" : "Definir código";
+  }
+
+  formCodigo.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (botaoCodigo.disabled) return;
+    estadoCodigo.textContent = "";
+    const erros = validarCodigoNovo(novo.value, repetido.value);
+    const faltaActual = definido && !actual.value;
+    erroEm("codigo-actual", faltaActual ? "Indique o código actual." : null);
+    erroEm("codigo-novo", erros.novo);
+    erroEm("codigo-repetido", erros.repetido);
+    const primeiro = faltaActual ? actual : erros.novo ? novo : erros.repetido ? repetido : null;
+    if (primeiro) {
+      primeiro.focus();
+      return;
+    }
+    botaoCodigo.disabled = true;
+    const alterar = definido;
+    try {
+      await (alterar ? alterarCodigoAutorizacao(actual.value, novo.value) : definirCodigoAutorizacao(novo.value));
+      formCodigo.reset();
+      mostrarAutorizacao("definido");
+      estadoCodigo.textContent = alterar ? "Código alterado." : "Código definido. Preencha agora os dados da CAP.";
+      if (!alterar) campo("codigo").focus();
+    } catch (erro) {
+      if (alterar && erro.codigo === "AUTORIZACAO_RECUSADA") {
+        // Também acontece se a resposta de uma alteração feita se perdeu.
+        erroEm("codigo-actual", `${erro.message} Se já o tinha mudado, use o novo.`);
+        actual.focus();
+      } else {
+        estadoCodigo.textContent = erro.message;
+        estadoCodigo.focus();
+      }
+    } finally {
+      botaoCodigo.disabled = false;
+    }
+  });
+
+  let itens, bd, situacao;
   try {
-    [itens, bd] = await Promise.all([obterConfiguracao(), obterEstadoBaseDados()]);
+    [itens, bd, situacao] = await Promise.all([obterConfiguracao(), obterEstadoBaseDados(), obterEstadoAutorizacao()]);
   } catch (erro) {
     if (!root.contains(form)) return; // saiu-se da página entretanto
     $("#cap-indisponivel").textContent = erro.message;
@@ -82,5 +172,5 @@ export async function init(root) {
     campo("codigo").classList.add("input--readonly");
     $("#hint-codigo").textContent = "Já existem inscritos: o código não pode ser alterado.";
   }
-  form.hidden = false;
+  mostrarAutorizacao(situacao);
 }

@@ -1,4 +1,6 @@
-<div class="inscricao">
+<div class="inscricao form">
+  <p id="aut-invalida" class="aviso" role="alert" hidden>O ficheiro de autorização está em falta ou foi alterado. Os dados da CAP não podem ser mudados. Contacte o suporte.</p>
+
   <form id="form-cap" class="form" novalidate hidden>
     <p class="form__legend"><span class="req" aria-hidden="true">*</span> Campo obrigatório</p>
 
@@ -41,15 +43,49 @@
     </div>
   </form>
 
+  <form id="form-codigo" class="form" novalidate hidden>
+    <section class="card form-section" aria-labelledby="sec-codigo">
+      <div class="form-section__head"><h2 id="sec-codigo">Código de autorização</h2><p id="codigo-explicacao"></p></div>
+      <div class="form-section__body fields">
+        <div class="field field--wide" id="campo-codigo-actual">
+          <label class="field__label" for="codigo-actual">Código actual <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="password" id="codigo-actual" autocomplete="off" aria-required="true" aria-describedby="err-codigo-actual" />
+          <p class="field__error" id="err-codigo-actual" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="codigo-novo">Código novo <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="password" id="codigo-novo" autocomplete="new-password" aria-required="true" aria-describedby="hint-codigo-novo err-codigo-novo" />
+          <p class="field__hint" id="hint-codigo-novo">Entre 8 e 128 caracteres. Evite o código da CAP e nomes conhecidos.</p>
+          <p class="field__error" id="err-codigo-novo" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="codigo-repetido">Repetir o código novo <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="password" id="codigo-repetido" autocomplete="new-password" aria-required="true" aria-describedby="err-codigo-repetido" />
+          <p class="field__error" id="err-codigo-repetido" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <p id="codigo-estado" role="status" tabindex="-1"></p>
+    <div class="form__actions">
+      <button class="btn btn--primary" type="submit"></button>
+    </div>
+  </form>
+
   <p id="cap-indisponivel" role="alert" hidden></p>
 
   <dialog id="dlg-cap" class="dialog" aria-labelledby="dlg-cap-titulo">
-    <form method="dialog">
+    <form id="form-autorizacao" novalidate>
       <h2 id="dlg-cap-titulo">Guardar configuração?</h2>
       <p id="dlg-cap-texto"></p>
+      <div class="field dialog__campo">
+        <label class="field__label" for="autorizacao">Código de autorização</label>
+        <input class="input" type="password" id="autorizacao" autocomplete="off" aria-required="true" aria-describedby="err-autorizacao" />
+        <p class="field__error" id="err-autorizacao" role="alert" hidden></p>
+      </div>
       <div class="dialog__actions">
-        <button class="btn btn--secondary" value="cancelar">Cancelar</button>
-        <button class="btn btn--primary" value="guardar">Guardar</button>
+        <button class="btn btn--secondary" type="button" id="dlg-cap-cancelar">Cancelar</button>
+        <button class="btn btn--primary" type="submit">Guardar</button>
       </div>
     </form>
   </dialog>

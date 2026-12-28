@@ -85,6 +85,16 @@ pub struct InscritoResumo {
     pub estudante: String,
 }
 
+/// Dados da CAP que constam do comprovativo (o código vem no número de inscrição).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnidadeEmissora {
+    pub provincia: String,
+    pub municipio: String,
+    pub divisao: String,
+    pub responsavel: String,
+}
+
 /// Ficha completa de um inscrito. Sem `Debug` (dados pessoais).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +107,8 @@ pub struct FichaInscrito {
     /// `disponivel`, `nao_registado`, `em_falta`, `divergente` ou `ilegivel`.
     pub fotografia: &'static str,
     pub bi: &'static str,
+    /// À data do registo; vazio se a CAP nunca foi configurada.
+    pub unidade: Option<UnidadeEmissora>,
 }
 
 /// Indicadores do painel principal.

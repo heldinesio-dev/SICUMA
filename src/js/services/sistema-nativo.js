@@ -48,8 +48,17 @@ export const testarComunicacao = (mensagem, { simularErro } = {}) => invocar("te
 /** Estado da base de dados (versão do esquema, integridade, total). Sem caminhos nem dados pessoais. */
 export const obterEstadoBaseDados = () => invocar("obter_estado_base_dados");
 export const obterConfiguracao = () => invocar("obter_configuracao");
-/** `cap`: `{ codigo, provincia, municipio, divisao, responsavel }`. Grava os cinco ou nenhum. */
-export const guardarConfiguracaoCap = (cap) => invocar("guardar_configuracao_cap", { cap });
+/** `cap`: `{ codigo, provincia, municipio, divisao, responsavel }`. Grava os cinco ou nenhum, só com o código certo. */
+export const guardarConfiguracaoCap = (cap, autorizacao) => invocar("guardar_configuracao_cap", { cap, autorizacao });
+
+/** `nao_definido`, `definido` ou `invalido`. */
+export const obterEstadoAutorizacao = () => invocar("obter_estado_autorizacao");
+const mudarCodigo = (comando, args) => invocar(comando, args).catch((erro) => {
+  if (erro.tipo !== "comunicacao") throw erro;
+  throw new ErroNativo("execucao", "AUTORIZACAO_INCERTA", "Não foi possível confirmar se o código ficou gravado. Experimente o código novo antes de repetir.");
+});
+export const definirCodigoAutorizacao = (novo) => mudarCodigo("definir_codigo_autorizacao", { novo });
+export const alterarCodigoAutorizacao = (actual, novo) => mudarCodigo("alterar_codigo_autorizacao", { actual, novo });
 
 async function lerFicheiro(ficheiro, codigo) {
   try {
@@ -85,7 +94,8 @@ export async function cadastrarInscrito(dados, fotografia, bi) {
 
 /** Lista resumida (sem contactos nem morada), do mais recente para o mais antigo. */
 export const listarInscritos = () => invocar("listar_inscritos");
-/** Ficha completa: `{ id, numeroInscricao, dataRegisto, dados, fotografia, bi }` (os dois últimos são estados). */
+/** Ficha completa: `{ id, numeroInscricao, dataRegisto, dados, fotografia, bi, unidade }`. `fotografia` e `bi` são
+ *  estados; `unidade` são os dados da CAP à data do registo, ou null. */
 export const consultarInscrito = (inscritoId) => invocar("consultar_inscrito", { inscritoId });
 /** Fotografia já verificada pelo Rust, como `Blob`. */
 export const lerFotografia = async (inscritoId) => new Blob([new Uint8Array(await invocar("ler_fotografia", { inscritoId }))]);

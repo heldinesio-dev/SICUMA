@@ -24,9 +24,14 @@ pub const MIGRACOES: &[Migracao] = &[
         nome: "sha256",
         sql: include_str!("../../migrations/0002_sha256.sql"),
     },
+    Migracao {
+        versao: 3,
+        nome: "historico_cap",
+        sql: include_str!("../../migrations/0003_historico_cap.sql"),
+    },
 ];
 
-pub const ULTIMA_VERSAO: u32 = 2;
+pub const ULTIMA_VERSAO: u32 = 3;
 
 pub fn versao_actual(conn: &Connection) -> Result<u32, ErroBd> {
     Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)

@@ -34,3 +34,11 @@ const CAMPO_POR_CODIGO = {
   CAP_RESPONSAVEL_INVALIDO: "responsavel",
 };
 export const campoDoErroCap = (codigo) => CAMPO_POR_CODIGO[codigo] ?? null;
+
+/** Código de autorização novo. As mesmas regras de `preparar` (codigo_autorizacao.rs). */
+export function validarCodigoNovo(novo, repetido) {
+  const n = [...novo].length;
+  if (n < 8 || n > 128) return { novo: "O código deve ter entre 8 e 128 caracteres." };
+  if (novo.trim() !== novo) return { novo: "O código não pode começar nem acabar com espaços." };
+  return novo === repetido ? {} : { repetido: "Os dois códigos não são iguais." };
+}

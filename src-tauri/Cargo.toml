@@ -22,6 +22,9 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 miniz_oxide = "0.8"
 # SHA-256 do conteúdo dos documentos (Etapa 04).
 sha2 = { version = "0.11", default-features = false }
+# Código de autorização da configuração da CAP (Etapa 08): hash Argon2id e sal aleatório.
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+getrandom = "0.3"
 
 # Identidade física dos ficheiros em Windows (GetFileInformationByHandleEx / FILE_ID_INFO).
 # A versão 0.61.2 já está na árvore de dependências do Tauri em Windows.
@@ -30,3 +33,9 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 
 [dev-dependencies]
 tempfile = "3"
+
+# O Argon2id é lento de propósito; sem optimização, cada verificação demorava 0,8 s em desenvolvimento.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

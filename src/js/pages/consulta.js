@@ -1,6 +1,5 @@
-import { listarInscritos, consultarInscrito, lerFotografia, obterConfiguracao } from "../services/sistema-nativo.js";
+import { listarInscritos, consultarInscrito, lerFotografia } from "../services/sistema-nativo.js";
 import { registoConfirmado } from "../utils/registo.js";
-import { dadosDaCap } from "../utils/cap.js";
 import { prepararPesquisa, filtrarInscritos, ordenarPorData, paginar } from "../utils/pesquisa.js";
 import { el, fmtDataCurta } from "../utils/dom.js";
 import { renderDetalhe, renderFichaDialogo, iniciais } from "./consulta-detalhe.js";
@@ -65,11 +64,10 @@ export async function init(root) {
     if (aAbrir) return;
     aAbrir = botao.disabled = true;
     erroDetalhe.hidden = true;
-    let ficha, unidade;
+    let ficha;
     let fotografia = null;
     try {
       ficha = await consultarInscrito(id);
-      unidade = dadosDaCap(await obterConfiguracao()).cap;
       if (ficha.fotografia === "disponivel") {
         // O estado é uma verificação rápida; só a leitura confirma o conteúdo.
         fotografia = await lerFotografia(id).catch((erro) => {
@@ -91,7 +89,7 @@ export async function init(root) {
       documentos: ficha,
       fotografiaUrl,
       aoVoltar: () => { detalhe.hidden = true; lista.hidden = false; detalhe.replaceChildren(); $("#dlg-ficha-corpo").replaceChildren(); trocarFotografia(null); },
-      aoVerFicha: () => { renderFichaDialogo($("#dlg-ficha-corpo"), r, { fotografiaUrl, unidade }); $("#dlg-ficha").showModal(); },
+      aoVerFicha: () => { renderFichaDialogo($("#dlg-ficha-corpo"), r, { fotografiaUrl, unidade: ficha.unidade ?? {} }); $("#dlg-ficha").showModal(); },
     });
     lista.hidden = true;
     detalhe.hidden = false;

@@ -15,13 +15,13 @@ function campo(rotulo, valor) {
 }
 
 /** Cria o documento A4 do comprovativo a partir de um registo (modelo `inscritos`).
- *  `unidade`: dados da CAP (`dadosDaCap`). Só lê dados: não altera nem cria registos. Nunca recebe nem mostra o BI. */
+ *  `unidade`: dados da CAP à data do registo. Só lê dados: não altera nem cria registos. Nunca recebe nem mostra o BI. */
 export function criarComprovativo(r, { fotografiaUrl = null, emitidoEm = new Date(), unidade = {} } = {}) {
   const registo = diaLocal(r.dataRegisto);
   const idade = calcularIdade(r.dataNascimento, registo);
   const estudante = r.estudante === "sim";
   const cap = r.numeroInscricao.split("/")[0]; // CAP/ANO/SEQUÊNCIA, garantido pela base de dados
-  const da = (campo) => unidade[campo] || "Por configurar"; // inscritos anteriores à configuração da CAP
+  const da = (campo) => unidade[campo] || "Por configurar"; // a CAP nunca foi configurada
 
   const folha = el("article", "comprovativo");
   folha.setAttribute("aria-label", "Comprovativo de Cadastro");

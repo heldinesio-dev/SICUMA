@@ -1,4 +1,5 @@
 pub mod cadastro;
+pub mod codigo_autorizacao;
 mod commands;
 pub mod consulta;
 pub mod database;
@@ -34,6 +35,9 @@ pub fn run() {
             commands::base_dados::obter_estado_base_dados,
             commands::base_dados::obter_configuracao,
             commands::base_dados::guardar_configuracao_cap,
+            commands::autorizacao::obter_estado_autorizacao,
+            commands::autorizacao::definir_codigo_autorizacao,
+            commands::autorizacao::alterar_codigo_autorizacao,
             commands::cadastro::cadastrar_inscrito,
             commands::consulta::listar_inscritos,
             commands::consulta::consultar_inscrito,
