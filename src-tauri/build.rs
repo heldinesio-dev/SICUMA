@@ -9,6 +9,10 @@ fn main() {
             "obter_estado_base_dados",
             "obter_configuracao",
             "cadastrar_inscrito",
+            "listar_inscritos",
+            "consultar_inscrito",
+            "ler_fotografia",
+            "obter_painel",
         ]),
     ))
     .expect("falha no tauri-build");

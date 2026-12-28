@@ -1,5 +1,6 @@
 pub mod cadastro;
 mod commands;
+pub mod consulta;
 pub mod database;
 pub mod documentos;
 mod errors;
@@ -33,6 +34,10 @@ pub fn run() {
             commands::base_dados::obter_estado_base_dados,
             commands::base_dados::obter_configuracao,
             commands::cadastro::cadastrar_inscrito,
+            commands::consulta::listar_inscritos,
+            commands::consulta::consultar_inscrito,
+            commands::consulta::ler_fotografia,
+            commands::consulta::obter_painel,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao construir o SICUMA");

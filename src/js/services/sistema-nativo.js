@@ -78,3 +78,14 @@ export async function cadastrarInscrito(dados, fotografia, bi) {
     throw new ErroNativo("execucao", CADASTRO_INCERTO, MENSAGEM_INCERTO);
   }
 }
+
+/** Lista resumida (sem contactos nem morada), do mais recente para o mais antigo. */
+export const listarInscritos = () => invocar("listar_inscritos");
+/** Ficha completa: `{ id, numeroInscricao, dataRegisto, dados, fotografia, bi }` (os dois últimos são estados). */
+export const consultarInscrito = (inscritoId) => invocar("consultar_inscrito", { inscritoId });
+/** Fotografia já verificada pelo Rust, como `Blob`. */
+export const lerFotografia = async (inscritoId) => new Blob([new Uint8Array(await invocar("ler_fotografia", { inscritoId }))]);
+/** `{ total, hoje, mes, ultimaEm: "AAAA-MM-DD HH:MM:SS" | null, recentes }`. */
+export const obterPainel = () => invocar("obter_painel");
+/** Código da CAP para mostrar no ecrã. Nunca falha: sem base de dados devolve "Indisponível". */
+export const obterCodigoCap = () => obterConfiguracao().then((itens) => itens.find((i) => i.chave === "cap.codigo")?.valor ?? "Indisponível", () => "Indisponível");

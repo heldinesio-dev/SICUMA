@@ -34,32 +34,21 @@
     <section class="card results" aria-labelledby="res-titulo">
       <div class="card__header">
         <h2 id="res-titulo">Resultados <span class="text-muted" id="res-total"></span></h2>
-        <span class="tag">Dados de exemplo</span>
       </div>
       <table class="table">
         <thead><tr><th scope="col">Inscrito</th><th scope="col">N.º de inscrição</th><th scope="col">Data de inscrição</th><th scope="col">Estudante</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
         <tbody id="res-corpo"></tbody>
       </table>
-      <p class="results__vazio" id="res-vazio" hidden>Nenhum inscrito encontrado para a pesquisa e os filtros seleccionados.</p>
+      <p class="results__vazio" id="res-vazio" role="status" hidden></p>
       <div class="pager">
         <button class="btn btn--secondary" type="button" id="pag-anterior">Anterior</button>
         <span id="pag-info" aria-live="polite"></span>
         <button class="btn btn--secondary" type="button" id="pag-seguinte">Seguinte</button>
       </div>
-      <p class="table-note">Dados demonstrativos, sem correspondência com inscrições reais.</p>
     </section>
   </section>
 
   <section id="vista-detalhe" class="detalhe" aria-label="Detalhes do inscrito" hidden></section>
-
-  <dialog id="dlg-protegido" class="dialog" aria-labelledby="dlg-protegido-titulo">
-    <form method="dialog">
-      <h2 id="dlg-protegido-titulo">Acesso protegido</h2>
-      <p>A cópia do BI é um documento sensível. A sua consulta exige autorização e acesso protegido, disponíveis na integração com o Tauri.</p>
-      <p class="text-muted">Nesta fase o documento não pode ser aberto.</p>
-      <div class="dialog__actions"><button class="btn btn--primary" value="fechar">Fechar</button></div>
-    </form>
-  </dialog>
 
   <dialog id="dlg-ficha" class="dialog dialog--wide" aria-label="Ficha de inscrição">
     <div id="dlg-ficha-corpo"></div>

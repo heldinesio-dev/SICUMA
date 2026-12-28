@@ -1,7 +1,5 @@
-// Valores de demonstração: a CAP e a unidade virão das definições (assistente de configuração) e o perfil da autenticação.
+// Valores provisórios: a unidade virá das definições (assistente de configuração).
 export const demoContext = {
-  cap: "CAP de demonstração",
-  role: "Administrador",
   unidade: {
     // Fictícios: aparecem no comprovativo sem qualquer marca. Substituir pela configuração antes do uso real.
     provincia: "Exemplo",

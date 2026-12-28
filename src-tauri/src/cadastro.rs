@@ -15,15 +15,15 @@ use crate::documentos::leitura::{self, EstadoDocumento};
 use crate::documentos::{DocumentoGuardado, TipoDocumento};
 use crate::errors::{registar, ErroBd};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::io::ErrorKind;
 use std::path::Path;
 
 const SEQUENCIA_MAXIMA: u32 = 99_999;
 
-/// Dados do formulário. Sem `Debug`, para nunca acabarem num registo de diagnóstico.
+/// Dados do formulário e da ficha de consulta. Sem `Debug`, para nunca acabarem num registo de diagnóstico.
 /// Os campos opcionais vão vazios. A idade, o número e as datas do registo não se recebem.
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DadosInscrito {
     pub nome_completo: String,

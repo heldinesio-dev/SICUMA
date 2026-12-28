@@ -23,6 +23,8 @@
 .detalhe__aviso { padding: var(--space-3) var(--space-5); background: var(--color-gold-soft); border: 1px solid var(--color-gold); border-radius: var(--radius-md); font-size: var(--text-sm); }
 .detalhe__pessoal { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5); }
 .detalhe__foto { display: grid; place-items: center; width: 160px; height: 200px; padding: var(--space-3); text-align: center; background: var(--color-bg); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--text-xs); color: var(--color-text-muted); }
+.detalhe__foto:has(img) { padding: 0; border-style: solid; overflow: hidden; }
+.detalhe__foto img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-5); margin: 0; align-content: start; }
 .dl-grid dt { font-size: var(--text-xs); color: var(--color-text-muted); }
 .dl-grid dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

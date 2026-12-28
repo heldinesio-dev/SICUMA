@@ -7,7 +7,7 @@ use crate::models::{EstadoBaseDados, ItemConfiguracao};
 use tauri::State;
 
 /// Corre trabalho síncrono (SQLite) fora do runtime assíncrono e converte os erros.
-async fn em_bloco<T: Send + 'static>(
+pub(super) async fn em_bloco<T: Send + 'static>(
     trabalho: impl FnOnce() -> Result<T, ErroBd> + Send + 'static,
 ) -> Result<T, ErroApp> {
     tauri::async_runtime::spawn_blocking(trabalho)

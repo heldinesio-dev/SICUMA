@@ -3,11 +3,15 @@ export const TAMANHO_PAGINA = 10;
 
 const normalizar = (t) => (t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
-/** filtros: { termo, condicao: "todos"|"estudantes"|"nao-estudantes", de, ate } com datas ISO (AAAA-MM-DD) ou "". */
+/** Acrescenta a cada inscrito a `chave` de pesquisa (nome e número sem acentos). Faz-se uma só vez, ao
+ *  carregar: retirar os acentos a cada tecla era lento com milhares de inscritos. */
+export const prepararPesquisa = (lista) => lista.map((r) => ({ ...r, chave: `${normalizar(r.nomeCompleto)}\n${normalizar(r.numeroInscricao)}` }));
+
+/** `lista` vem de `prepararPesquisa`. filtros: { termo, condicao: "todos"|"estudantes"|"nao-estudantes", de, ate } com datas ISO (AAAA-MM-DD) ou "". */
 export function filtrarInscritos(lista, { termo = "", condicao = "todos", de = "", ate = "" } = {}) {
   const t = normalizar(termo);
   return lista.filter((r) => {
-    if (t && !normalizar(r.nomeCompleto).includes(t) && !normalizar(r.numeroInscricao).includes(t)) return false;
+    if (t && !r.chave.includes(t)) return false;
     if (condicao === "estudantes" && r.estudante !== "sim") return false;
     if (condicao === "nao-estudantes" && r.estudante === "sim") return false;
     const dia = r.dataRegisto.slice(0, 10);

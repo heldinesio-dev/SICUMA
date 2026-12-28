@@ -7,8 +7,5 @@
 .header__meta { display: flex; align-items: center; gap: var(--space-5); }
 .meta { display: flex; flex-direction: column; font-size: var(--text-sm); }
 .meta__label { font-size: var(--text-xs); color: var(--color-text-muted); }
-.meta__value { font-weight: 600; }
-.meta + .meta, .profile { padding-left: var(--space-5); border-left: 1px solid var(--color-border-strong); }
-.profile { display: flex; flex-direction: column; font-size: var(--text-sm); }
-.profile__role { font-weight: 600; }
-.profile__role::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--color-gold); }
+.meta__value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.meta + .meta { padding-left: var(--space-5); border-left: 1px solid var(--color-border-strong); }

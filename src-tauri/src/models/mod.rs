@@ -1,5 +1,6 @@
 //! Estruturas de dados trocadas com o frontend (serializadas em camelCase).
 
+use crate::cadastro::DadosInscrito;
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -57,4 +58,43 @@ pub struct CadastroConfirmado {
     pub numero_inscricao: String,
     /// `AAAA-MM-DD`.
     pub data_registo: String,
+}
+
+/// Linha da lista de inscritos. Sem `Debug` (dados pessoais).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InscritoResumo {
+    pub id: i64,
+    pub numero_inscricao: String,
+    pub nome_completo: String,
+    /// `AAAA-MM-DD`.
+    pub data_registo: String,
+    /// `sim` ou `nao`.
+    pub estudante: String,
+}
+
+/// Ficha completa de um inscrito. Sem `Debug` (dados pessoais).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FichaInscrito {
+    pub id: i64,
+    pub numero_inscricao: String,
+    /// `AAAA-MM-DD`.
+    pub data_registo: String,
+    pub dados: DadosInscrito,
+    /// `disponivel`, `nao_registado`, `em_falta`, `divergente` ou `ilegivel`.
+    pub fotografia: &'static str,
+    pub bi: &'static str,
+}
+
+/// Indicadores do painel principal.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Painel {
+    pub total: u32,
+    pub hoje: u32,
+    pub mes: u32,
+    /// `AAAA-MM-DD HH:MM:SS`, hora local; vazio se não houver inscritos.
+    pub ultima_em: Option<String>,
+    pub recentes: Vec<InscritoResumo>,
 }

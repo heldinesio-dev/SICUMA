@@ -3,17 +3,22 @@
 
 pub mod base_dados;
 pub mod cadastro;
+pub mod consulta;
 pub mod sistema;
 
 /// Commands registados. Têm de coincidir com `build.rs` (manifesto) e `capabilities/default.json`.
 #[cfg(test)]
-const COMANDOS: [(&str, &str); 6] = [
+const COMANDOS: [(&str, &str); 10] = [
     ("sistema", "obter_estado_sistema"),
     ("sistema", "obter_versao_sistema"),
     ("sistema", "testar_comunicacao"),
     ("base_dados", "obter_estado_base_dados"),
     ("base_dados", "obter_configuracao"),
     ("cadastro", "cadastrar_inscrito"),
+    ("consulta", "listar_inscritos"),
+    ("consulta", "consultar_inscrito"),
+    ("consulta", "ler_fotografia"),
+    ("consulta", "obter_painel"),
 ];
 
 #[cfg(test)]

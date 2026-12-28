@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ler-fotografia"
+description = "Enables the ler_fotografia command without any pre-configured scope."
+commands.allow = ["ler_fotografia"]
+
+[[permission]]
+identifier = "deny-ler-fotografia"
+description = "Denies the ler_fotografia command without any pre-configured scope."
+commands.deny = ["ler_fotografia"]

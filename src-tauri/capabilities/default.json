@@ -10,6 +10,10 @@
     "allow-obter-estado-base-dados",
     "allow-obter-configuracao",
     "allow-cadastrar-inscrito",
+    "allow-listar-inscritos",
+    "allow-consultar-inscrito",
+    "allow-ler-fotografia",
+    "allow-obter-painel",
     "core:webview:allow-print"
   ]
 }

@@ -1,6 +1,5 @@
 import { el, fmtData } from "../utils/dom.js";
 import { parseData, calcularIdade } from "../utils/validacoes.js";
-import { demoContext } from "../core/context.js";
 import { renderVisualizador } from "../comprovativo/visualizador.js";
 
 const secao = (titulo, conteudo) => {
@@ -23,8 +22,17 @@ const grelha = (pares) => {
 
 const iniciais = (nome) => nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 
-// Vista só de leitura: não existe nenhum controlo de edição. O BI nunca é carregado, apenas o acesso protegido é anunciado.
-export function renderDetalhe(container, r, { aoVoltar, aoConsultarBi, aoVerFicha }) {
+const ESTADO_DOCUMENTO = {
+  disponivel: "Disponível",
+  nao_registado: "Não registado",
+  em_falta: "Ficheiro em falta. Contacte o suporte.",
+  divergente: "Ficheiro alterado. Contacte o suporte.",
+  ilegivel: "Não foi possível ler o ficheiro. Contacte o suporte.",
+};
+
+// Vista só de leitura: não existe nenhum controlo de edição. O BI nunca é carregado, só se mostra o seu estado.
+// `documentos`: { fotografia, bi } com os estados do Rust; `fotografiaUrl`: null se a fotografia não pôde ser lida.
+export function renderDetalhe(container, r, { documentos, fotografiaUrl, aoVoltar, aoVerFicha }) {
   const nasc = parseData(r.dataNascimento);
   const registo = new Date(r.dataRegisto + "T00:00:00");
 
@@ -39,11 +47,13 @@ export function renderDetalhe(container, r, { aoVoltar, aoConsultarBi, aoVerFich
   const topo = el("div", "detalhe__topo");
   topo.append(voltar, titulo, ficha);
 
-  const aviso = el("p", "detalhe__aviso", "Registo definitivo: os dados não podem ser editados. Dados demonstrativos.");
+  const aviso = el("p", "detalhe__aviso", "Registo definitivo: os dados não podem ser editados.");
 
+  const foto = el("div", "detalhe__foto", fotografiaUrl ? "" : "Fotografia indisponível");
+  if (fotografiaUrl) foto.append(Object.assign(el("img"), { src: fotografiaUrl, alt: `Fotografia de ${r.nomeCompleto}` }));
   const pessoal = el("div", "detalhe__pessoal");
   pessoal.append(
-    el("div", "detalhe__foto", "Fotografia do inscrito (indisponível na demonstração)"),
+    foto,
     grelha([
       ["Nome completo", r.nomeCompleto],
       ["Data de nascimento", fmtData(nasc)],
@@ -54,12 +64,9 @@ export function renderDetalhe(container, r, { aoVoltar, aoConsultarBi, aoVerFich
 
   const docs = el("ul", "docs");
   const itemFoto = el("li");
-  itemFoto.append(el("span", "docs__nome", "Fotografia"), el("span", "docs__estado", r.documentos.fotografia ? "Disponível" : "Indisponível"));
+  itemFoto.append(el("span", "docs__nome", "Fotografia"), el("span", "docs__estado", ESTADO_DOCUMENTO[documentos.fotografia]));
   const itemBi = el("li");
-  const botaoBi = el("button", "btn btn--secondary btn--small", "Consultar (acesso protegido)");
-  botaoBi.type = "button";
-  botaoBi.addEventListener("click", aoConsultarBi);
-  itemBi.append(el("span", "docs__nome", "Bilhete de Identidade (PDF)"), el("span", "docs__estado", r.documentos.bi ? "Disponível" : "Indisponível"), botaoBi);
+  itemBi.append(el("span", "docs__nome", "Bilhete de Identidade (PDF)"), el("span", "docs__estado", ESTADO_DOCUMENTO[documentos.bi]));
   docs.append(itemFoto, itemBi);
 
   const blocos = [
@@ -76,15 +83,14 @@ export function renderDetalhe(container, r, { aoVoltar, aoConsultarBi, aoVerFich
       ["Número de inscrição", r.numeroInscricao],
       ["Data de inscrição", fmtData(registo)],
       ["Estado", r.estado],
-      ["CAP", demoContext.cap],
+      ["CAP", r.numeroInscricao.split("/")[0]],
     ])),
   ];
   container.replaceChildren(topo, aviso, ...blocos);
 }
 
-// Comprovativo do registo existente (sem fotografia: o conteúdo protegido não é carregado na demonstração).
-export function renderFichaDialogo(corpo, r) {
-  renderVisualizador(corpo, r);
+export function renderFichaDialogo(corpo, r, opcoes) {
+  renderVisualizador(corpo, r, opcoes);
 }
 
 export { iniciais };
