@@ -1,6 +1,5 @@
 import { el, fmtData } from "../utils/dom.js";
 import { parseData, calcularIdade } from "../utils/validacoes.js";
-import { demoContext } from "../core/context.js";
 
 const INSIGNIA = "assets/img/icones/insignia.png";
 const LOGO = "assets/img/icones/sicuma_logo.png";
@@ -16,12 +15,13 @@ function campo(rotulo, valor) {
 }
 
 /** Cria o documento A4 do comprovativo a partir de um registo (modelo `inscritos`).
- *  Só lê dados: não altera nem cria registos. Nunca recebe nem mostra o BI. */
-export function criarComprovativo(r, { fotografiaUrl = null, emitidoEm = new Date(), unidade = demoContext.unidade } = {}) {
+ *  `unidade`: dados da CAP (`dadosDaCap`). Só lê dados: não altera nem cria registos. Nunca recebe nem mostra o BI. */
+export function criarComprovativo(r, { fotografiaUrl = null, emitidoEm = new Date(), unidade = {} } = {}) {
   const registo = diaLocal(r.dataRegisto);
   const idade = calcularIdade(r.dataNascimento, registo);
   const estudante = r.estudante === "sim";
   const cap = r.numeroInscricao.split("/")[0]; // CAP/ANO/SEQUÊNCIA, garantido pela base de dados
+  const da = (campo) => unidade[campo] || "Por configurar"; // inscritos anteriores à configuração da CAP
 
   const folha = el("article", "comprovativo");
   folha.setAttribute("aria-label", "Comprovativo de Cadastro");
@@ -43,7 +43,7 @@ export function criarComprovativo(r, { fotografiaUrl = null, emitidoEm = new Dat
   const emissora = el("div", "comp__ident-unidade");
   emissora.append(
     el("span", "comp__rotulo", "Unidade emissora"),
-    el("span", "", `Província: ${unidade.provincia} · Município/Distrito: ${unidade.municipio} · Divisão: ${unidade.divisao} · CAP: ${cap}`)
+    el("span", "", `Província: ${da("provincia")} · Município/Distrito: ${da("municipio")} · Divisão: ${da("divisao")} · CAP: ${cap}`)
   );
   ident.append(numero, data, estado, emissora);
   folha.append(ident);
@@ -82,7 +82,7 @@ export function criarComprovativo(r, { fotografiaUrl = null, emitidoEm = new Dat
   const assinatura = el("div", "comp__assinatura");
   assinatura.append(el("span", "comp__linha"), el("span", "", "Assinatura / validação administrativa"));
   const rodape = el("footer", "comp__rodape");
-  const emissao = el("p", "", `Emitido por ${cap}, ${unidade.responsavel}, em ${fmtData(emitidoEm)}.`);
+  const emissao = el("p", "", `Emitido por ${cap}, ${da("responsavel")}, em ${fmtData(emitidoEm)}.`);
   rodape.append(assinatura, emissao, el("p", "comp__sicuma", "SICUMA - Sistema Interno de Cadastramento para Militantes em Angola"));
   folha.append(rodape);
 

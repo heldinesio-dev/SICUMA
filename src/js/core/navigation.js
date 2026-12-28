@@ -15,6 +15,13 @@ const routes = {
     css: "css/pages/inscricao.css",
     js: "../pages/inscricao.js",
   },
+  definicoes: {
+    title: "Definições",
+    description: "Dados da CAP usados nos números de inscrição e nos comprovativos.",
+    html: "pages/definicoes.html",
+    css: "css/pages/inscricao.css", // os mesmos componentes de formulário
+    js: "../pages/definicoes.js",
+  },
   dashboard: {
     title: "Painel Principal",
     description: "Resumo da actividade de inscrições.",

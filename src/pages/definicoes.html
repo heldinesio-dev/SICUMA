@@ -1,0 +1,56 @@
+<div class="inscricao">
+  <form id="form-cap" class="form" novalidate hidden>
+    <p class="form__legend"><span class="req" aria-hidden="true">*</span> Campo obrigatório</p>
+
+    <section class="card form-section" aria-labelledby="sec-cap">
+      <div class="form-section__head"><h2 id="sec-cap">Dados da CAP</h2><p>Unidade que regista os inscritos e emite os comprovativos.</p></div>
+      <div class="form-section__body fields">
+        <div class="field">
+          <label class="field__label" for="codigo">Código da CAP <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="codigo" name="codigo" autocomplete="off" maxlength="7" aria-required="true" aria-describedby="hint-codigo err-codigo" />
+          <p class="field__hint" id="hint-codigo">Formato CAP0001. Não pode mudar depois do primeiro inscrito.</p>
+          <p class="field__error" id="err-codigo" data-error="codigo" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="provincia">Província <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="provincia" name="provincia" autocomplete="off" maxlength="80" aria-required="true" aria-describedby="err-provincia" />
+          <p class="field__error" id="err-provincia" data-error="provincia" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="municipio">Município ou distrito <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="municipio" name="municipio" autocomplete="off" maxlength="80" aria-required="true" aria-describedby="err-municipio" />
+          <p class="field__error" id="err-municipio" data-error="municipio" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="divisao">Divisão <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="divisao" name="divisao" autocomplete="off" maxlength="80" aria-required="true" aria-describedby="err-divisao" />
+          <p class="field__error" id="err-divisao" data-error="divisao" hidden></p>
+        </div>
+        <div class="field field--wide">
+          <label class="field__label" for="responsavel">Responsável <span class="req" aria-hidden="true">*</span></label>
+          <input class="input" type="text" id="responsavel" name="responsavel" autocomplete="off" maxlength="80" aria-required="true" aria-describedby="hint-responsavel err-responsavel" />
+          <p class="field__hint" id="hint-responsavel">Pessoa ou órgão indicado no rodapé do comprovativo.</p>
+          <p class="field__error" id="err-responsavel" data-error="responsavel" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <p id="cap-estado" role="status" tabindex="-1"></p>
+    <div class="form__actions">
+      <button class="btn btn--primary" type="submit">Guardar configuração</button>
+    </div>
+  </form>
+
+  <p id="cap-indisponivel" role="alert" hidden></p>
+
+  <dialog id="dlg-cap" class="dialog" aria-labelledby="dlg-cap-titulo">
+    <form method="dialog">
+      <h2 id="dlg-cap-titulo">Guardar configuração?</h2>
+      <p id="dlg-cap-texto"></p>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" value="cancelar">Cancelar</button>
+        <button class="btn btn--primary" value="guardar">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+</div>

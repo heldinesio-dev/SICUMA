@@ -1,9 +1,9 @@
-//! Configuração local da instalação (pares chave/valor). A leitura é exposta ao frontend;
-//! a escrita existe só em Rust (sem Command) até haver um ecrã de definições com autorização.
+//! Configuração local da instalação (pares chave/valor). O frontend lê todos os pares e só grava os
+//! dados da CAP, em conjunto (`guardar_cap`). Ainda sem autorização: depende da autenticação.
 
 use crate::errors::ErroBd;
-use crate::models::ItemConfiguracao;
-use rusqlite::Connection;
+use crate::models::{ConfiguracaoCap, ItemConfiguracao};
+use rusqlite::{Connection, TransactionBehavior};
 
 pub const CHAVES: &[&str] = &[
     "cap.codigo",
@@ -15,6 +15,8 @@ pub const CHAVES: &[&str] = &[
     "cap.unidade",
 ];
 const MAX_VALOR: usize = 200;
+/// Dados da CAP: têm de caber na página A4 do comprovativo.
+const MAX_VALOR_CAP: usize = 80;
 
 fn invalida(codigo: &'static str, mensagem: &str) -> ErroBd {
     ErroBd::Validacao {
@@ -85,4 +87,73 @@ pub fn definir(conn: &Connection, chave: &str, valor: &str) -> Result<(), ErroBd
         }
     })?;
     Ok(())
+}
+
+/// Grava os dados da CAP: ficam os cinco, ou nenhum.
+pub fn guardar_cap(conn: &mut Connection, cap: &ConfiguracaoCap) -> Result<(), ErroBd> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    for (chave, valor, codigo, mensagem) in [
+        (
+            "cap.codigo",
+            &cap.codigo,
+            "CAP_CODIGO_INVALIDO",
+            "O código da CAP deve ter o formato CAP0001.",
+        ),
+        (
+            "cap.provincia",
+            &cap.provincia,
+            "CAP_PROVINCIA_INVALIDA",
+            "Indique a província (até 80 caracteres).",
+        ),
+        (
+            "cap.municipio",
+            &cap.municipio,
+            "CAP_MUNICIPIO_INVALIDO",
+            "Indique o município ou distrito (até 80 caracteres).",
+        ),
+        (
+            "cap.divisao",
+            &cap.divisao,
+            "CAP_DIVISAO_INVALIDA",
+            "Indique a divisão (até 80 caracteres).",
+        ),
+        (
+            "cap.responsavel",
+            &cap.responsavel,
+            "CAP_RESPONSAVEL_INVALIDO",
+            "Indique o responsável (até 80 caracteres).",
+        ),
+    ] {
+        if valor.trim().chars().count() > MAX_VALOR_CAP {
+            return Err(invalida(codigo, mensagem));
+        }
+        definir(&tx, chave, valor).map_err(|e| match e.codigo() {
+            // O código genérico não diz ao ecrã qual é o campo.
+            "CONFIGURACAO_VALOR_INVALIDO" => invalida(codigo, mensagem),
+            _ => e,
+        })?;
+    }
+    Ok(tx.commit()?)
+}
+
+/// A CAP só está configurada depois de `guardar_cap`: a migração cria apenas `cap.codigo`, com um
+/// valor inicial que pode não ser o desta unidade.
+pub fn cap_configurada(conn: &Connection) -> Result<bool, ErroBd> {
+    Ok(conn.query_row(
+        "SELECT count(*) = 5 FROM configuracao
+          WHERE chave IN ('cap.codigo', 'cap.provincia', 'cap.municipio', 'cap.divisao', 'cap.responsavel')",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+#[cfg(test)]
+pub fn cap_de_teste(codigo: &str) -> ConfiguracaoCap {
+    ConfiguracaoCap {
+        codigo: codigo.into(),
+        provincia: "Província Fictícia".into(),
+        municipio: "Município Fictício".into(),
+        divisao: "Divisão Fictícia".into(),
+        responsavel: "Responsável Fictício".into(),
+    }
 }

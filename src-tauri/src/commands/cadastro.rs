@@ -74,6 +74,7 @@ pub async fn cadastrar_inscrito(
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::database::configuracao;
     use tempfile::TempDir;
 
     const PNG: &[u8] = include_bytes!("../../tests/fixtures/imagens/rgb8.png");
@@ -94,6 +95,8 @@ mod testes {
     fn bd_nova() -> (TempDir, BaseDados) {
         let t = TempDir::new().unwrap();
         let bd = BaseDados::abrir(t.path()).unwrap();
+        bd.com_ligacao(|c| configuracao::guardar_cap(c, &configuracao::cap_de_teste("CAP0001")))
+            .unwrap();
         (t, bd)
     }
 

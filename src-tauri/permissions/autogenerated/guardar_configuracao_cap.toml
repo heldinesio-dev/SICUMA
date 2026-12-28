@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guardar-configuracao-cap"
+description = "Enables the guardar_configuracao_cap command without any pre-configured scope."
+commands.allow = ["guardar_configuracao_cap"]
+
+[[permission]]
+identifier = "deny-guardar-configuracao-cap"
+description = "Denies the guardar_configuracao_cap command without any pre-configured scope."
+commands.deny = ["guardar_configuracao_cap"]

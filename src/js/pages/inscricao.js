@@ -1,7 +1,8 @@
 import { calcularIdade, validarCadastro, validarFotografia, validarBi, validarNascimento, MAIORIDADE } from "../utils/validacoes.js";
 import { renderResultado } from "./inscricao-resultado.js";
 import { dadosDoInscrito, registoConfirmado, campoDoErro } from "../utils/registo.js";
-import { cadastrarInscrito, CADASTRO_INCERTO } from "../services/sistema-nativo.js";
+import { cadastrarInscrito, obterConfiguracao, CADASTRO_INCERTO } from "../services/sistema-nativo.js";
+import { dadosDaCap } from "../utils/cap.js";
 import { bloquearNavegacao } from "../core/navigation.js";
 import { el } from "../utils/dom.js";
 
@@ -159,11 +160,13 @@ export function init(root) {
       mostrarFalha(erro);
       return;
     }
+    // O cadastro já está gravado: uma falha aqui não pode esconder o resultado.
+    const unidade = await obterConfiguracao().then((itens) => dadosDaCap(itens).cap, () => ({}));
     ocupar(false);
 
     form.hidden = true;
     resultado.hidden = false;
-    renderResultado(resultado, registoConfirmado(inscrito, confirmacao), { fotografiaUrl: fotoUrl }, () => {
+    renderResultado(resultado, registoConfirmado(inscrito, confirmacao), { fotografiaUrl: fotoUrl, unidade }, () => {
       resultado.hidden = true;
       resultado.replaceChildren();
       repor();
@@ -173,4 +176,10 @@ export function init(root) {
   });
 
   repor();
+
+  // Sem resposta da base de dados mostra-se o formulário: o Rust recusa o cadastro com o motivo.
+  obterConfiguracao().then((itens) => dadosDaCap(itens).completa, () => true).then((completa) => {
+    form.hidden = !completa;
+    $("#cap-em-falta").hidden = completa;
+  });
 }

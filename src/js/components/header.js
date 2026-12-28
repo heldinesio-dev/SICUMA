@@ -15,6 +15,10 @@ function actualizarRelogio() {
 export function initHeader() {
   actualizarRelogio();
   setInterval(actualizarRelogio, 1000);
+  actualizarCap();
+}
+
+export function actualizarCap() {
   obterCodigoCap().then((cap) => { $("#header-cap").textContent = cap; });
 }
 

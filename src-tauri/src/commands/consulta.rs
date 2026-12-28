@@ -82,12 +82,15 @@ pub async fn obter_painel(estado: State<'_, Estado>) -> Result<Painel, ErroApp> 
 mod testes {
     use super::*;
     use crate::cadastro::DadosInscrito;
+    use crate::database::configuracao;
     use tempfile::TempDir;
 
     #[test]
     fn ficha_serializa_dados_e_estado_sem_caminhos() {
         let t = TempDir::new().unwrap();
         let bd = BaseDados::abrir(t.path()).unwrap();
+        bd.com_ligacao(|c| configuracao::guardar_cap(c, &configuracao::cap_de_teste("CAP0001")))
+            .unwrap();
         let dados = DadosInscrito {
             nome_completo: "Pessoa Fictícia".into(),
             data_nascimento: "1990-05-10".into(),

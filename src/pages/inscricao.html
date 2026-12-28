@@ -1,5 +1,10 @@
 <div class="inscricao">
-  <form id="form-cadastro" class="form" novalidate>
+  <div id="cap-em-falta" class="aviso" role="status" hidden>
+    <div><strong>Configure primeiro a CAP</strong><span>O código da CAP faz parte do número de inscrição e não pode mudar depois do primeiro inscrito.</span></div>
+    <button class="btn btn--primary" type="button" data-route="definicoes">Abrir Definições</button>
+  </div>
+
+  <form id="form-cadastro" class="form" novalidate hidden>
     <p class="form__legend"><span class="req" aria-hidden="true">*</span> Campo obrigatório</p>
 
     <section class="card form-section" aria-labelledby="sec-a">

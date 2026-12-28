@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões mínimas: apenas os comandos de diagnóstico, de leitura e de cadastro da janela principal, e a janela de impressão do sistema (para guardar o comprovativo em PDF). Sem acesso a ficheiros, shell ou rede.",
+  "description": "Permissões mínimas: apenas os comandos de diagnóstico, de leitura, de cadastro e de configuração da CAP da janela principal, e a janela de impressão do sistema (para guardar o comprovativo em PDF). Sem acesso a ficheiros, shell ou rede.",
   "windows": ["main"],
   "permissions": [
     "allow-obter-estado-sistema",
@@ -9,6 +9,7 @@
     "allow-testar-comunicacao",
     "allow-obter-estado-base-dados",
     "allow-obter-configuracao",
+    "allow-guardar-configuracao-cap",
     "allow-cadastrar-inscrito",
     "allow-listar-inscritos",
     "allow-consultar-inscrito",

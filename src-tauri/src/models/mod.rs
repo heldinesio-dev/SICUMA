@@ -1,7 +1,7 @@
 //! Estruturas de dados trocadas com o frontend (serializadas em camelCase).
 
 use crate::cadastro::DadosInscrito;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +48,18 @@ impl EstadoBaseDados {
 pub struct ItemConfiguracao {
     pub chave: String,
     pub valor: String,
+}
+
+/// Dados da CAP, gravados em conjunto. Todos obrigatórios.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfiguracaoCap {
+    /// `CAP0001`. Não muda depois do primeiro inscrito.
+    pub codigo: String,
+    pub provincia: String,
+    pub municipio: String,
+    pub divisao: String,
+    pub responsavel: String,
 }
 
 /// Cadastro confirmado: o que o comprovativo precisa e só a camada nativa sabe.

@@ -1,3 +1,5 @@
+import { dadosDaCap } from "../utils/cap.js";
+
 // Única camada que conhece o Tauri. As páginas importam daqui e nunca chamam `invoke` directamente.
 
 const TIPOS_RUST = ["validacao", "execucao", "indisponivel"];
@@ -46,6 +48,8 @@ export const testarComunicacao = (mensagem, { simularErro } = {}) => invocar("te
 /** Estado da base de dados (versão do esquema, integridade, total). Sem caminhos nem dados pessoais. */
 export const obterEstadoBaseDados = () => invocar("obter_estado_base_dados");
 export const obterConfiguracao = () => invocar("obter_configuracao");
+/** `cap`: `{ codigo, provincia, municipio, divisao, responsavel }`. Grava os cinco ou nenhum. */
+export const guardarConfiguracaoCap = (cap) => invocar("guardar_configuracao_cap", { cap });
 
 async function lerFicheiro(ficheiro, codigo) {
   try {
@@ -88,4 +92,7 @@ export const lerFotografia = async (inscritoId) => new Blob([new Uint8Array(awai
 /** `{ total, hoje, mes, ultimaEm: "AAAA-MM-DD HH:MM:SS" | null, recentes }`. */
 export const obterPainel = () => invocar("obter_painel");
 /** Código da CAP para mostrar no ecrã. Nunca falha: sem base de dados devolve "Indisponível". */
-export const obterCodigoCap = () => obterConfiguracao().then((itens) => itens.find((i) => i.chave === "cap.codigo")?.valor ?? "Indisponível", () => "Indisponível");
+export const obterCodigoCap = () => obterConfiguracao().then(
+  (itens) => { const { cap, completa } = dadosDaCap(itens); return completa ? cap.codigo : "Por configurar"; },
+  () => "Indisponível"
+);

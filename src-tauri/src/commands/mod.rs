@@ -8,12 +8,13 @@ pub mod sistema;
 
 /// Commands registados. Têm de coincidir com `build.rs` (manifesto) e `capabilities/default.json`.
 #[cfg(test)]
-const COMANDOS: [(&str, &str); 10] = [
+const COMANDOS: [(&str, &str); 11] = [
     ("sistema", "obter_estado_sistema"),
     ("sistema", "obter_versao_sistema"),
     ("sistema", "testar_comunicacao"),
     ("base_dados", "obter_estado_base_dados"),
     ("base_dados", "obter_configuracao"),
+    ("base_dados", "guardar_configuracao_cap"),
     ("cadastro", "cadastrar_inscrito"),
     ("consulta", "listar_inscritos"),
     ("consulta", "consultar_inscrito"),

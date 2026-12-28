@@ -8,6 +8,7 @@ fn main() {
             "testar_comunicacao",
             "obter_estado_base_dados",
             "obter_configuracao",
+            "guardar_configuracao_cap",
             "cadastrar_inscrito",
             "listar_inscritos",
             "consultar_inscrito",

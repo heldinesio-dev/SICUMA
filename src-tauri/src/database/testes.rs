@@ -1223,6 +1223,51 @@ fn configuracao_escrita_validada() {
 }
 
 #[test]
+fn dados_da_cap_gravam_se_todos_ou_nenhum() {
+    use configuracao::{cap_configurada, cap_de_teste, guardar_cap, ler};
+    let raiz = raiz_nova();
+    let mut c = bd_migrada(raiz.path());
+    assert!(!cap_configurada(&c).unwrap(), "a migração só cria o código");
+
+    type Campo = fn(&mut crate::models::ConfiguracaoCap) -> &mut String;
+    let campos: [(&str, Campo); 5] = [
+        ("CAP_CODIGO_INVALIDO", |d| &mut d.codigo),
+        ("CAP_PROVINCIA_INVALIDA", |d| &mut d.provincia),
+        ("CAP_MUNICIPIO_INVALIDO", |d| &mut d.municipio),
+        ("CAP_DIVISAO_INVALIDA", |d| &mut d.divisao),
+        ("CAP_RESPONSAVEL_INVALIDO", |d| &mut d.responsavel),
+    ];
+    for (esperado, campo) in campos {
+        for mau in [" ".to_string(), "a".repeat(81)] {
+            let mut cap = cap_de_teste("CAP0002");
+            *campo(&mut cap) = mau;
+            assert_eq!(codigo(guardar_cap(&mut c, &cap)), esperado);
+        }
+    }
+    assert_eq!(configuracao::ler_todas(&c).unwrap().len(), 1);
+    assert_eq!(ler(&c, "cap.codigo").unwrap().as_deref(), Some("CAP0001"));
+
+    guardar_cap(&mut c, &cap_de_teste("CAP0001")).unwrap();
+    assert!(cap_configurada(&c).unwrap());
+
+    // Depois do primeiro inscrito: o código não muda (nem arrasta os outros), os restantes sim.
+    inserir(&c, &adulto(1)).unwrap();
+    let mut nova = cap_de_teste("CAP0002");
+    nova.divisao = "ã".repeat(80); // o limite conta caracteres, não bytes
+    assert_eq!(codigo(guardar_cap(&mut c, &nova)), "CAP_CODIGO_BLOQUEADO");
+    assert_eq!(
+        ler(&c, "cap.divisao").unwrap().as_deref(),
+        Some("Divisão Fictícia")
+    );
+    nova.codigo = "CAP0001".into();
+    guardar_cap(&mut c, &nova).unwrap();
+    assert_eq!(
+        ler(&c, "cap.divisao").unwrap().as_deref(),
+        Some("ã".repeat(80).as_str())
+    );
+}
+
+#[test]
 fn formato_das_chaves_e_do_codigo_da_cap_na_base_de_dados() {
     let raiz = raiz_nova();
     let c = bd_migrada(raiz.path());

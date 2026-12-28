@@ -33,6 +33,7 @@ pub fn run() {
             commands::sistema::testar_comunicacao,
             commands::base_dados::obter_estado_base_dados,
             commands::base_dados::obter_configuracao,
+            commands::base_dados::guardar_configuracao_cap,
             commands::cadastro::cadastrar_inscrito,
             commands::consulta::listar_inscritos,
             commands::consulta::consultar_inscrito,

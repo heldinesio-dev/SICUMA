@@ -2,7 +2,7 @@ import { el } from "../utils/dom.js";
 import { renderVisualizador } from "../comprovativo/visualizador.js";
 
 // Confirmação do cadastro com o comprovativo gerado a partir do registo.
-export function renderResultado(container, registo, { fotografiaUrl }, aoNovo) {
+export function renderResultado(container, registo, opcoes, aoNovo) {
   const aviso = el("div", "aviso");
   const texto = el("div");
   texto.append(
@@ -16,6 +16,6 @@ export function renderResultado(container, registo, { fotografiaUrl }, aoNovo) {
   novo.addEventListener("click", aoNovo);
 
   const visualizador = el("div");
-  renderVisualizador(visualizador, registo, { fotografiaUrl }, [novo]);
+  renderVisualizador(visualizador, registo, opcoes, [novo]);
   container.replaceChildren(aviso, visualizador);
 }

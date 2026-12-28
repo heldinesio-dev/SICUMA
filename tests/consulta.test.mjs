@@ -47,8 +47,11 @@ test("última inscrição: hora se foi hoje, data nos outros dias, traço sem in
 });
 
 test("código da CAP vem da configuração e nunca rejeita", async () => {
-  instalar(async () => [{ chave: "cap.nome", valor: "X" }, { chave: "cap.codigo", valor: "CAP0042" }]);
+  const itens = ["codigo:CAP0042", "provincia:P", "municipio:M", "divisao:D", "responsavel:R"].map((t) => ({ chave: `cap.${t.split(":")[0]}`, valor: t.split(":")[1] }));
+  instalar(async () => itens);
   assert.equal(await obterCodigoCap(), "CAP0042");
+  instalar(async () => itens.slice(0, 1)); // só o valor inicial da migração
+  assert.equal(await obterCodigoCap(), "Por configurar");
   instalar(async () => { throw { tipo: "indisponivel", codigo: "BD_INDISPONIVEL", mensagem: "m" }; });
   assert.equal(await obterCodigoCap(), "Indisponível");
 });

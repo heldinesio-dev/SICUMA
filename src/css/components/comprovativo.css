@@ -16,7 +16,7 @@
 .comp__rotulo { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.05em; color: #5f5b53; }
 .comp__ident strong { font-size: 10.5pt; }
 .comp__ident-num strong { font-size: 15pt; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
-.comp__ident .comp__ident-unidade { grid-column: 1 / -1; padding-top: 2mm; border-top: 1px solid #cfc7b6; font-size: 9pt; }
+.comp__ident .comp__ident-unidade { grid-column: 1 / -1; padding-top: 2mm; border-top: 1px solid #cfc7b6; font-size: 8.5pt; line-height: 1.25; }
 .comp__estado { color: var(--color-red); letter-spacing: 0.05em; }
 .comp__dados { display: grid; grid-template-columns: 34mm 1fr; gap: 6mm; align-items: start; }
 .comp__foto { display: grid; place-items: center; width: 34mm; height: 45mm; overflow: hidden; border: 1px solid var(--comp-ink); outline: 1mm solid var(--color-gold); outline-offset: 0; background: #faf8f2; font-size: 7.5pt; text-align: center; color: #5f5b53; }
@@ -32,7 +32,7 @@
 .comp__ressalva { font-size: 9pt; color: #4a463f; }
 .comp__declaracao .comp__lema { margin-top: 3.5mm; text-align: center; font-weight: 700; font-style: italic; }
 .comp__rodape { margin-top: auto; display: grid; gap: 1.5mm; padding-top: 3mm; border-top: 3px double var(--comp-ink); font-size: 8.5pt; }
-.comp__assinatura { display: flex; flex-direction: column; align-items: center; width: 70mm; margin: 10mm auto 3mm; font-size: 8.5pt; }
+.comp__assinatura { display: flex; flex-direction: column; align-items: center; width: 70mm; margin: 8mm auto 2mm; font-size: 8.5pt; }
 .comp__linha { display: block; width: 100%; border-top: 1px solid var(--comp-ink); margin-bottom: 1mm; }
 .comp__sicuma { font-weight: 700; }
 

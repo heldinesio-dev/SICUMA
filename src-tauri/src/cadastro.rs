@@ -179,6 +179,13 @@ fn inserir(
         ));
     }
 
+    // O primeiro cadastro fixa o código da CAP para sempre: nunca com o valor inicial da migração.
+    if !configuracao::cap_configurada(conn)? {
+        return Err(invalido(
+            "CAP_NAO_CONFIGURADA",
+            "Configure os dados da CAP em Definições antes de registar inscritos.",
+        ));
+    }
     let cap = configuracao::ler(conn, "cap.codigo")?
         .ok_or_else(|| ErroBd::Esquema("cap.codigo em falta".into()))?;
     let (sequencia, numero) = proximo_numero(conn, documentos, &cap, hoje.ano)?;
@@ -320,6 +327,8 @@ mod testes {
     fn bd_nova() -> (TempDir, BaseDados) {
         let t = TempDir::new().unwrap();
         let bd = BaseDados::abrir(t.path()).unwrap();
+        bd.com_ligacao(|c| configuracao::guardar_cap(c, &configuracao::cap_de_teste("CAP0001")))
+            .unwrap();
         (t, bd)
     }
 
@@ -448,6 +457,21 @@ mod testes {
 
         assert_eq!(contar(&bd, "inscritos"), 0);
         assert!(!caminhos::pasta_documentos(&bd).exists());
+    }
+
+    #[test]
+    fn sem_cap_configurada_nao_ha_cadastro_e_o_numero_usa_o_codigo_gravado() {
+        let t = TempDir::new().unwrap();
+        let bd = BaseDados::abrir(t.path()).unwrap();
+        let e = cadastrar(&bd, &adulto(), &png(), &pdf()).unwrap_err();
+        assert_eq!(e.codigo(), "CAP_NAO_CONFIGURADA");
+        assert_eq!(contar(&bd, "inscritos"), 0);
+        assert!(instantaneo(&bd).is_empty());
+
+        bd.com_ligacao(|c| configuracao::guardar_cap(c, &configuracao::cap_de_teste("CAP0042")))
+            .unwrap();
+        let c = cadastrar(&bd, &adulto(), &png(), &pdf()).unwrap();
+        assert!(c.numero_inscricao.starts_with("CAP0042/"));
     }
 
     #[test]
