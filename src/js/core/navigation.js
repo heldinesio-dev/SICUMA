@@ -15,6 +15,13 @@ const routes = {
     css: "css/pages/inscricao.css",
     js: "../pages/inscricao.js",
   },
+  comprovativos: {
+    title: "Comprovativos",
+    description: "Comprovativos dos inscritos registados em cada mês.",
+    html: "pages/comprovativos.html",
+    css: "css/pages/consulta.css", // a mesma lista, com outros filtros
+    js: "../pages/comprovativos.js",
+  },
   definicoes: {
     title: "Definições",
     description: "Dados da CAP usados nos números de inscrição e nos comprovativos.",

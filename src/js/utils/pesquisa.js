@@ -32,3 +32,13 @@ export function paginar(lista, pagina, tamanho = TAMANHO_PAGINA) {
   const atual = Math.min(Math.max(1, pagina), paginas);
   return { itens: lista.slice((atual - 1) * tamanho, atual * tamanho), pagina: atual, paginas, total: lista.length };
 }
+
+/** `ano` "2026" e `mes` "01" a "12". */
+export const inscritosDoMes = (lista, ano, mes) => lista.filter((r) => r.dataRegisto.startsWith(`${ano}-${mes}-`));
+
+/** Anos a oferecer, do mais recente para o mais antigo; inclui sempre o actual. */
+export const anosComInscritos = (lista, anoActual) => [...new Set([String(anoActual), ...lista.map((r) => r.dataRegisto.slice(0, 4))])].sort().reverse();
+
+/** Divide `total` em partes de `tamanho`: `[{ inicio, fim }]`, com índices para `slice`. */
+export const dividirEmPartes = (total, tamanho) =>
+  Array.from({ length: Math.ceil(total / tamanho) }, (_, i) => ({ inicio: i * tamanho, fim: Math.min((i + 1) * tamanho, total) }));

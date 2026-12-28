@@ -51,5 +51,6 @@
   body.is-printing > :not(#print-root) { display: none !important; }
   body.is-printing #print-root { display: block; }
   #print-root .comprovativo { margin: 0; box-shadow: none; break-inside: avoid; }
+  #print-root .comprovativo + .comprovativo { break-before: page; }
   #print-root, #print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

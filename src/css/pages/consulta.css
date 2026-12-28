@@ -1,6 +1,10 @@
 .consulta { max-width: 1100px; display: flex; flex-direction: column; gap: var(--space-4); }
 #vista-lista { display: flex; flex-direction: column; gap: var(--space-4); }
 .toolbar { display: grid; grid-template-columns: minmax(200px, 2fr) auto minmax(160px, 1fr) minmax(160px, 1fr) minmax(160px, 1.2fr); gap: var(--space-4); align-items: end; padding: var(--space-4) var(--space-5); }
+.toolbar.toolbar--mes { grid-template-columns: repeat(2, minmax(140px, 220px)); }
+.lote { display: flex; align-items: center; gap: var(--space-3); }
+.lote .input { width: auto; }
+.lote__barra { width: 100%; margin-top: var(--space-3); accent-color: var(--color-red); }
 .toolbar__limpar { grid-column: 1 / -1; justify-self: end; margin-top: calc(var(--space-2) * -1); }
 .chips { border: 0; padding: 0; margin: 0; }
 .chips__group { display: flex; gap: var(--space-2); }

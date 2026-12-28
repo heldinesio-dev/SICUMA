@@ -2,7 +2,9 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { listarInscritos, consultarInscrito, lerFotografia, obterCodigoCap } from "../src/js/services/sistema-nativo.js";
-import { prepararPesquisa, filtrarInscritos, ordenarPorData, paginar } from "../src/js/utils/pesquisa.js";
+import { prepararPesquisa, filtrarInscritos, ordenarPorData, paginar, inscritosDoMes, anosComInscritos, dividirEmPartes } from "../src/js/utils/pesquisa.js";
+import { carregarInscrito } from "../src/js/comprovativo/carregar.js";
+import { emSerie } from "../src/js/comprovativo/lote.js";
 import { ultimaInscricao } from "../src/js/utils/painel.js";
 
 const instalar = (invoke) => { globalThis.__TAURI__ = { core: { invoke } }; };
@@ -54,4 +56,47 @@ test("código da CAP vem da configuração e nunca rejeita", async () => {
   assert.equal(await obterCodigoCap(), "Por configurar");
   instalar(async () => { throw { tipo: "indisponivel", codigo: "BD_INDISPONIVEL", mensagem: "m" }; });
   assert.equal(await obterCodigoCap(), "Indisponível");
+});
+
+test("inscritos de um mês e anos disponíveis", () => {
+  const lista = ["2025-12-31", "2026-01-01", "2026-01-31", "2026-02-01", "2026-12-15"].map((dataRegisto, id) => ({ id, dataRegisto }));
+  assert.deepEqual(inscritosDoMes(lista, "2026", "01").map((r) => r.id), [1, 2]);
+  assert.deepEqual(inscritosDoMes(lista, "2026", "03"), []);
+  assert.deepEqual(anosComInscritos(lista, 2027), ["2027", "2026", "2025"]);
+  assert.deepEqual(anosComInscritos([], 2026), ["2026"]);
+});
+
+test("carregar inscrito: fotografia que falha não impede a ficha", async () => {
+  const ficha = (fotografia) => ({ id: 1, numeroInscricao: "CAP0001/2026/00001", dataRegisto: "2026-12-28", dados: { nomeCompleto: "Ana", estudante: true }, fotografia, bi: "disponivel", unidade: null });
+  const comFoto = (resposta) => instalar(async (c) => (c === "consultar_inscrito" ? ficha("disponivel") : resposta()));
+  comFoto(() => [1, 2]);
+  const bom = await carregarInscrito(1);
+  assert.deepEqual([bom.fotografia.size, bom.registo.nomeCompleto, bom.registo.estudante, bom.unidade], [2, "Ana", "sim", {}]);
+  for (const [codigo, estado] of [["DOC_INCONSISTENTE", "divergente"], ["BD_ERRO_IO", "ilegivel"]]) {
+    comFoto(() => { throw { tipo: "execucao", codigo, mensagem: "m" }; });
+    const r = await carregarInscrito(1);
+    assert.deepEqual([r.fotografia, r.ficha.fotografia], [null, estado]);
+  }
+  instalar(async (c) => { assert.equal(c, "consultar_inscrito"); return ficha("em_falta"); });
+  assert.equal((await carregarInscrito(1)).fotografia, null);
+});
+
+test("partes de 100 cobrem todos, sem repetir", () => {
+  assert.deepEqual(dividirEmPartes(0, 100), []);
+  assert.deepEqual(dividirEmPartes(100, 100), [{ inicio: 0, fim: 100 }]);
+  assert.deepEqual(dividirEmPartes(250, 100), [{ inicio: 0, fim: 100 }, { inicio: 100, fim: 200 }, { inicio: 200, fim: 250 }]);
+});
+
+test("preparação em série: ordem, progresso, cancelamento e erro", async () => {
+  const progresso = [];
+  const opcoes = (sinal) => ({ sinal, aoProgredir: (n, total) => progresso.push(`${n}/${total}`) });
+  assert.deepEqual(await emSerie([1, 2, 3], async (n) => n * 10, opcoes(new AbortController().signal)), [10, 20, 30]);
+  assert.deepEqual(progresso, ["1/3", "2/3", "3/3"]);
+  for (const paragem of [2, 3]) {
+    const c = new AbortController();
+    const vistos = [];
+    assert.equal(await emSerie([1, 2, 3], async (n) => { vistos.push(n); if (n === paragem) c.abort(); }, opcoes(c.signal)), null);
+    assert.equal(vistos.length, paragem);
+  }
+  await assert.rejects(emSerie([1], async () => { throw new Error("x"); }, opcoes(new AbortController().signal)), /x/);
 });

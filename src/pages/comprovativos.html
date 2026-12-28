@@ -1,0 +1,57 @@
+<div class="consulta">
+  <form class="card toolbar toolbar--mes" id="periodo" novalidate>
+    <div class="field">
+      <label class="field__label" for="mes">Mês do cadastro</label>
+      <select class="input" id="mes"></select>
+    </div>
+    <div class="field">
+      <label class="field__label" for="ano">Ano</label>
+      <select class="input" id="ano"></select>
+    </div>
+  </form>
+
+  <section class="card results" aria-labelledby="comp-titulo">
+    <div class="card__header">
+      <h2 id="comp-titulo"><span id="comp-mes"></span> <span class="text-muted" id="comp-total"></span></h2>
+      <div class="lote" id="lote" hidden>
+        <label class="visually-hidden" for="lote-parte">Parte a guardar</label>
+        <select class="input" id="lote-parte" hidden></select>
+        <button class="btn btn--primary" type="button" id="lote-salvar">Salvar todos em PDF</button>
+      </div>
+    </div>
+    <p class="results__vazio" id="comp-erro" role="alert" hidden></p>
+    <p class="results__vazio" id="lote-estado" role="status" hidden></p>
+    <table class="table">
+      <thead><tr><th scope="col">N.º de inscrição</th><th scope="col">Nome completo</th><th scope="col">Data do cadastro</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
+      <tbody id="comp-corpo"></tbody>
+    </table>
+    <p class="results__vazio" id="comp-vazio" role="status" hidden></p>
+    <div class="pager">
+      <button class="btn btn--secondary" type="button" id="pag-anterior">Anterior</button>
+      <span id="pag-info" aria-live="polite"></span>
+      <button class="btn btn--secondary" type="button" id="pag-seguinte">Seguinte</button>
+    </div>
+  </section>
+
+  <dialog id="dlg-lote" class="dialog" aria-labelledby="dlg-lote-titulo">
+    <h2 id="dlg-lote-titulo"></h2>
+    <div id="lote-aviso">
+      <p>O ficheiro vai conter nomes, moradas, telefones e fotografias, sem protecção. Guarde-o num local de acesso restrito e elimine-o quando já não for preciso.</p>
+    </div>
+    <div id="lote-progresso" hidden>
+      <progress id="lote-barra" class="lote__barra" aria-labelledby="lote-texto"></progress>
+      <p id="lote-texto" class="text-muted"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="btn btn--secondary" type="button" id="lote-cancelar">Cancelar</button>
+      <button class="btn btn--primary" type="button" id="lote-continuar">Continuar</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-comp" class="dialog dialog--wide" aria-label="Comprovativo de Cadastro">
+    <div id="dlg-comp-corpo"></div>
+    <form method="dialog" class="dialog__actions">
+      <button class="btn btn--secondary" value="fechar">Fechar</button>
+    </form>
+  </dialog>
+</div>

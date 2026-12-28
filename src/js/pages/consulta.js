@@ -1,5 +1,5 @@
-import { listarInscritos, consultarInscrito, lerFotografia } from "../services/sistema-nativo.js";
-import { registoConfirmado } from "../utils/registo.js";
+import { listarInscritos } from "../services/sistema-nativo.js";
+import { carregarInscrito } from "../comprovativo/carregar.js";
 import { prepararPesquisa, filtrarInscritos, ordenarPorData, paginar } from "../utils/pesquisa.js";
 import { el, fmtDataCurta } from "../utils/dom.js";
 import { renderDetalhe, renderFichaDialogo, iniciais } from "./consulta-detalhe.js";
@@ -64,17 +64,9 @@ export async function init(root) {
     if (aAbrir) return;
     aAbrir = botao.disabled = true;
     erroDetalhe.hidden = true;
-    let ficha;
-    let fotografia = null;
+    let ficha, r, unidade, fotografia;
     try {
-      ficha = await consultarInscrito(id);
-      if (ficha.fotografia === "disponivel") {
-        // O estado é uma verificação rápida; só a leitura confirma o conteúdo.
-        fotografia = await lerFotografia(id).catch((erro) => {
-          ficha.fotografia = erro.codigo === "DOC_INCONSISTENTE" ? "divergente" : "ilegivel";
-          return null;
-        });
-      }
+      ({ ficha, registo: r, unidade, fotografia } = await carregarInscrito(id));
     } catch (erro) {
       erroDetalhe.textContent = erro.message;
       erroDetalhe.hidden = false;
@@ -84,12 +76,11 @@ export async function init(root) {
     }
     if (!root.contains(detalhe)) return; // saiu-se da página entretanto
     trocarFotografia(fotografia);
-    const r = registoConfirmado(ficha.dados, ficha);
     renderDetalhe(detalhe, r, {
       documentos: ficha,
       fotografiaUrl,
       aoVoltar: () => { detalhe.hidden = true; lista.hidden = false; detalhe.replaceChildren(); $("#dlg-ficha-corpo").replaceChildren(); trocarFotografia(null); },
-      aoVerFicha: () => { renderFichaDialogo($("#dlg-ficha-corpo"), r, { fotografiaUrl, unidade: ficha.unidade ?? {} }); $("#dlg-ficha").showModal(); },
+      aoVerFicha: () => { renderFichaDialogo($("#dlg-ficha-corpo"), r, { fotografiaUrl, unidade }); $("#dlg-ficha").showModal(); },
     });
     lista.hidden = true;
     detalhe.hidden = false;
