@@ -6,18 +6,21 @@ import { imprimir } from "./impressao.js";
 export function renderVisualizador(container, registo, opcoes = {}, accoesExtra = []) {
   const folha = criarComprovativo(registo, opcoes);
 
-  const btnImprimir = el("button", "btn btn--primary", "Imprimir");
-  btnImprimir.type = "button";
-  btnImprimir.addEventListener("click", () => imprimir(folha));
-
-  const btnPdf = el("button", "btn btn--secondary", "Gerar PDF");
+  const nota = el("span", "comp-barra__nota", "Na janela que se abre, escolha guardar como PDF.");
+  nota.setAttribute("role", "status");
+  const btnPdf = el("button", "btn btn--primary", "Salvar PDF");
   btnPdf.type = "button";
-  btnPdf.setAttribute("aria-disabled", "true");
-  btnPdf.title = "Disponível na integração com o Tauri";
+  btnPdf.addEventListener("click", async () => {
+    try {
+      await imprimir(folha);
+    } catch (erro) {
+      console.error("[SICUMA] Falha ao abrir a janela de impressão:", erro);
+      nota.textContent = "Não foi possível abrir a janela para guardar o PDF. O cadastro não é afectado.";
+    }
+  });
 
-  const nota = el("span", "comp-barra__nota", "A geração de PDF local (offline) será integrada com o Tauri.");
   const barra = el("div", "comp-barra");
-  barra.append(nota, btnPdf, btnImprimir, ...accoesExtra);
+  barra.append(nota, btnPdf, ...accoesExtra);
 
   const palco = el("div", "comp-palco");
   palco.append(folha);

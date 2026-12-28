@@ -8,6 +8,7 @@ fn main() {
             "testar_comunicacao",
             "obter_estado_base_dados",
             "obter_configuracao",
+            "cadastrar_inscrito",
         ]),
     ))
     .expect("falha no tauri-build");

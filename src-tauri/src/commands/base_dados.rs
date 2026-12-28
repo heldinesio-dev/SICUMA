@@ -1,5 +1,5 @@
-//! Commands de leitura da base de dados (diagnóstico e configuração). Não há Commands de escrita
-//! nesta etapa, nem devolvem caminhos físicos ou dados pessoais.
+//! Commands de leitura da base de dados (diagnóstico e configuração). Não devolvem caminhos
+//! físicos nem dados pessoais.
 
 use crate::database::{configuracao, estado_da_ligacao, Estado};
 use crate::errors::{registar, ErroApp, ErroBd};

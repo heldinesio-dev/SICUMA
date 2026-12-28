@@ -1,13 +1,13 @@
 import { el } from "../utils/dom.js";
 import { renderVisualizador } from "../comprovativo/visualizador.js";
 
-// Confirmação do cadastro (demonstrativa) com o comprovativo gerado a partir do registo.
+// Confirmação do cadastro com o comprovativo gerado a partir do registo.
 export function renderResultado(container, registo, { fotografiaUrl }, aoNovo) {
   const aviso = el("div", "aviso");
   const texto = el("div");
   texto.append(
-    el("strong", "", "Cadastro concluído (demonstração)"),
-    el("span", "", "O registo está finalizado e não pode ser editado. Nesta fase nada foi guardado e o número de inscrição é demonstrativo.")
+    el("strong", "", "Cadastro concluído"),
+    el("span", "", `O registo ${registo.numeroInscricao} foi guardado e não pode ser editado.`)
   );
   aviso.append(texto);
 

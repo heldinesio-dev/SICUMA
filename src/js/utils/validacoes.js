@@ -1,6 +1,14 @@
 // Validações puras (sem DOM) do cadastro. Idade e maioridade calculam-se sempre a partir da data de nascimento.
 export const MAIORIDADE = 18;
 const TIPOS_IMAGEM = ["image/jpeg", "image/png", "image/webp"];
+// Os mesmos limites do Rust (documentos/mod.rs), que volta a verificá-los.
+const LIMITE_FOTOGRAFIA_MIB = 3;
+const LIMITE_BI_MIB = 4;
+
+function validarTamanho(file, limiteMib) {
+  if (file.size === 0) return "O ficheiro está vazio.";
+  return file.size > limiteMib * 1024 * 1024 ? `O ficheiro excede o limite de ${limiteMib} MiB.` : null;
+}
 
 export function parseData(iso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso ?? "")) return null;
@@ -28,16 +36,16 @@ export function validarNascimento(iso, ref = new Date()) {
 
 export function validarFotografia(file) {
   if (!file) return "Seleccione uma fotografia.";
-  return TIPOS_IMAGEM.includes(file.type) ? null : "A fotografia deve ser JPG, PNG ou WebP.";
+  return TIPOS_IMAGEM.includes(file.type) ? validarTamanho(file, LIMITE_FOTOGRAFIA_MIB) : "A fotografia deve ser JPG, PNG ou WebP.";
 }
 
 export function validarBi(file) {
   if (!file) return "Anexe a cópia do BI em PDF.";
   const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-  return pdf ? null : "O documento deve estar em formato PDF.";
+  return pdf ? validarTamanho(file, LIMITE_BI_MIB) : "O documento deve estar em formato PDF.";
 }
 
-// Proposta: 9 ou mais dígitos, com apenas + espaço - ( ) como separadores. Regra de formato por confirmar.
+// 9 ou mais dígitos, com apenas + espaço - ( ) como separadores. A mesma regra de `telefone_valido` (cadastro.rs).
 export function validarTelefone(valor) {
   const v = (valor ?? "").trim();
   if (!/^[+\d][\d\s\-()]*$/.test(v) || v.replace(/\D/g, "").length < 9) return "Número de telefone inválido.";

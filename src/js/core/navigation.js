@@ -26,13 +26,16 @@ const routes = {
 
 const view = document.querySelector("#view");
 const listeners = [];
+let bloqueada = false;
 
 export const isAvailable = (name) => name in routes;
 export const onNavigate = (fn) => listeners.push(fn);
+/** Impede sair da página enquanto uma gravação decorre: o resultado perder-se-ia. */
+export const bloquearNavegacao = (sim) => { bloqueada = sim; };
 
 export async function navigate(name) {
   const route = routes[name];
-  if (!route) return;
+  if (!route || bloqueada) return;
 
   const [html, page] = await Promise.all([
     fetch(route.html).then((r) => r.text()),
@@ -47,6 +50,7 @@ export async function navigate(name) {
     await loaded; // evita mostrar a página sem estilos
   }
 
+  if (bloqueada) return; // a gravação começou enquanto a página carregava
   view.innerHTML = html;
   page?.init?.(view);
   listeners.forEach((fn) => fn(name, route));

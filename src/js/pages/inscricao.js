@@ -1,6 +1,9 @@
 import { calcularIdade, validarCadastro, validarFotografia, validarBi, validarNascimento, MAIORIDADE } from "../utils/validacoes.js";
 import { renderResultado } from "./inscricao-resultado.js";
-import { registoDeFormulario } from "../utils/registo.js";
+import { dadosDoInscrito, registoConfirmado, campoDoErro } from "../utils/registo.js";
+import { cadastrarInscrito, CADASTRO_INCERTO } from "../services/sistema-nativo.js";
+import { bloquearNavegacao } from "../core/navigation.js";
+import { el } from "../utils/dom.js";
 
 // Ordem dos campos no ecrã, para focar o primeiro erro.
 const ORDEM = ["fotografia", "nome", "nascimento", "estudante", "classe", "escola", "telefone", "telefoneAlt", "responsavel", "bi"];
@@ -21,7 +24,18 @@ export function init(root) {
     const input = campo(nome);
     if (input?.type) input.setAttribute("aria-invalid", mensagem ? "true" : "false");
   }
-  const limparErros = () => ORDEM.forEach((n) => mostrarErro(n, null));
+  // Erros que não pertencem a um só campo.
+  const erroGeral = el("p", "field__error");
+  erroGeral.setAttribute("role", "alert");
+  erroGeral.tabIndex = -1;
+  erroGeral.hidden = true;
+  $(".form__actions").before(erroGeral);
+  function mostrarErroGeral(mensagem) {
+    erroGeral.textContent = mensagem ?? "";
+    erroGeral.hidden = !mensagem;
+  }
+  const limparErros = () => { ORDEM.forEach((n) => mostrarErro(n, null)); mostrarErroGeral(null); };
+  const focar = (nome) => form.querySelector(FOCO[nome] ?? `#${nome}`)?.focus();
 
   // ---- ficheiros (fotografia e BI): seleccionar, substituir, remover ----
   let fotoUrl = null;
@@ -86,14 +100,41 @@ export function init(root) {
   function repor() {
     form.reset();
     limparErros();
+    btnCadastrar.disabled = false;
     atualizarFoto(); atualizarBi(); atualizarIdade(); atualizarEstudante();
   }
   $("#btn-limpar").addEventListener("click", () => (preenchido() ? dialogo.showModal() : repor()));
   dialogo.addEventListener("close", () => { if (dialogo.returnValue === "limpar") repor(); dialogo.returnValue = ""; });
 
   // ---- cadastrar ----
-  form.addEventListener("submit", (e) => {
+  const btnCadastrar = $('.form__actions [type="submit"]');
+  let aGravar = false;
+  function ocupar(sim) {
+    aGravar = sim;
+    bloquearNavegacao(sim);
+    form.inert = sim;
+    btnCadastrar.disabled = sim;
+    btnCadastrar.textContent = sim ? "A registar…" : "Cadastrar";
+    $("#btn-limpar").disabled = sim;
+  }
+  function mostrarFalha(erro) {
+    const nome = erro.tipo === "validacao" ? campoDoErro(erro.codigo) : null;
+    if (nome) {
+      mostrarErro(nome, erro.message);
+      focar(nome);
+      return;
+    }
+    const ficheiros = erro.tipo === "validacao" && erro.codigo.startsWith("DOC_");
+    mostrarErroGeral(ficheiros ? `${erro.message} Verifique a fotografia e o BI.` : erro.message);
+    // Pode já estar registado: só um formulário limpo volta a permitir cadastrar.
+    if (erro.codigo === CADASTRO_INCERTO) btnCadastrar.disabled = true;
+    erroGeral.focus();
+  }
+
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (aGravar || btnCadastrar.disabled) return;
+    mostrarErroGeral(null);
     const dados = {
       nome: campo("nome").value, fotografia: foto.input.files[0] ?? null, nascimento: valorNascimento(), estudante: estudante(),
       classe: campo("classe").value, escola: campo("escola").value, profissao: campo("profissao").value, morada: campo("morada").value,
@@ -104,13 +145,25 @@ export function init(root) {
 
     const primeiro = ORDEM.find((n) => erros[n]);
     if (primeiro) {
-      (form.querySelector(FOCO[primeiro] ?? `#${primeiro}`))?.focus();
+      focar(primeiro);
       return;
     }
 
+    const inscrito = dadosDoInscrito(dados);
+    let confirmacao;
+    ocupar(true);
+    try {
+      confirmacao = await cadastrarInscrito(inscrito, dados.fotografia, dados.bi);
+    } catch (erro) {
+      ocupar(false);
+      mostrarFalha(erro);
+      return;
+    }
+    ocupar(false);
+
     form.hidden = true;
     resultado.hidden = false;
-    renderResultado(resultado, registoDeFormulario(dados), { fotografiaUrl: fotoUrl }, () => {
+    renderResultado(resultado, registoConfirmado(inscrito, confirmacao), { fotografiaUrl: fotoUrl }, () => {
       resultado.hidden = true;
       resultado.replaceChildren();
       repor();

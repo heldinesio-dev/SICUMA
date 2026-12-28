@@ -31,7 +31,7 @@ const linhas = [
 
 export const inscritosDemo = linhas.map((l, i) => ({
   id: i + 1,
-  numeroInscricao: `CAP001/2026/${String(i + 1).padStart(5, "0")}`,
+  numeroInscricao: `CAP0001/2026/${String(i + 1).padStart(5, "0")}`,
   nomeCompleto: l[0],
   dataNascimento: l[1],
   estudante: l[2],

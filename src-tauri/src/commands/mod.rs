@@ -2,16 +2,18 @@
 //! puras (testáveis) e os `#[tauri::command]` são só a casca.
 
 pub mod base_dados;
+pub mod cadastro;
 pub mod sistema;
 
 /// Commands registados. Têm de coincidir com `build.rs` (manifesto) e `capabilities/default.json`.
 #[cfg(test)]
-const COMANDOS: [(&str, &str); 5] = [
+const COMANDOS: [(&str, &str); 6] = [
     ("sistema", "obter_estado_sistema"),
     ("sistema", "obter_versao_sistema"),
     ("sistema", "testar_comunicacao"),
     ("base_dados", "obter_estado_base_dados"),
     ("base_dados", "obter_configuracao"),
+    ("cadastro", "cadastrar_inscrito"),
 ];
 
 #[cfg(test)]
@@ -40,8 +42,10 @@ mod testes {
         }
         // Nenhuma permissão além das dos commands acima.
         assert_eq!(capability.matches("\"allow-").count(), COMANDOS.len());
+        // Única permissão do Tauri: em macOS o `window.print` passa por este command.
+        let sem_impressao = capability.replacen("\"core:webview:allow-print\"", "", 1);
         assert!(
-            !capability.contains("core:") && !capability.contains("fs:"),
+            !sem_impressao.contains("core:") && !sem_impressao.contains("fs:"),
             "permissões extra na capability"
         );
     }

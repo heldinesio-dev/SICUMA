@@ -1,24 +1,22 @@
 /* Comprovativo de Cadastro — A4 vertical, predominantemente branco (adequado a impressão). */
 .comprovativo {
   --comp-ink: #242424;
-  width: 210mm; height: 297mm; padding: 14mm 16mm 12mm; margin: 0 auto;
-  display: flex; flex-direction: column; gap: 5mm; overflow: hidden;
+  width: 210mm; height: 297mm; padding: 12mm 16mm 11mm; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 4.5mm; overflow: hidden;
   background: #fff; color: var(--comp-ink); font-size: 10.5pt; line-height: 1.4;
+  position: relative; isolation: isolate; /* a marca de água fica entre o fundo e o conteúdo */
 }
-.comp__cab { display: grid; grid-template-columns: 26mm 1fr 26mm; align-items: center; gap: 4mm; }
-.comp__insignia { width: 22mm; height: auto; justify-self: start; }
-.comp__logo { width: 26mm; height: 26mm; justify-self: end; }
-.comp__entidade { text-align: center; }
-.comp__republica { font-size: 12pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.comp__nivel { font-size: 9pt; }
+.comp__marca { position: absolute; z-index: -1; top: 50%; left: 50%; width: 150mm; height: auto; transform: translate(-50%, -50%); opacity: 0.12; }
+.comp__cab { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 12pt; font-weight: 700; line-height: 1.3; }
+.comp__insignia { width: 20mm; height: auto; margin-bottom: 1mm; }
 .comp__filete { height: 3px; background: var(--color-red); box-shadow: 0 4px 0 var(--color-gold); margin-bottom: 4px; }
 .comp__titulo { text-align: center; font-size: 17pt; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
-.comp__demo { text-align: center; font-size: 8.5pt; font-weight: 700; color: var(--color-red); border: 1px dashed var(--color-red); padding: 1.5mm; }
 .comp__ident { display: grid; grid-template-columns: 1.6fr 1fr 0.8fr; gap: 4mm; padding: 4mm 5mm; border: 1.5px solid var(--comp-ink); border-left: 2.5mm solid var(--color-red); }
 .comp__ident div { display: flex; flex-direction: column; gap: 1mm; }
 .comp__rotulo { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.05em; color: #5f5b53; }
 .comp__ident strong { font-size: 10.5pt; }
 .comp__ident-num strong { font-size: 15pt; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.comp__ident .comp__ident-unidade { grid-column: 1 / -1; padding-top: 2mm; border-top: 1px solid #cfc7b6; font-size: 9pt; }
 .comp__estado { color: var(--color-red); letter-spacing: 0.05em; }
 .comp__dados { display: grid; grid-template-columns: 34mm 1fr; gap: 6mm; align-items: start; }
 .comp__foto { display: grid; place-items: center; width: 34mm; height: 45mm; overflow: hidden; border: 1px solid var(--comp-ink); outline: 1mm solid var(--color-gold); outline-offset: 0; background: #faf8f2; font-size: 7.5pt; text-align: center; color: #5f5b53; }
@@ -32,6 +30,7 @@
 .comp__declaracao h3 { font-size: 10pt; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2mm; }
 .comp__declaracao p + p { margin-top: 2mm; }
 .comp__ressalva { font-size: 9pt; color: #4a463f; }
+.comp__declaracao .comp__lema { margin-top: 3.5mm; text-align: center; font-weight: 700; font-style: italic; }
 .comp__rodape { margin-top: auto; display: grid; gap: 1.5mm; padding-top: 3mm; border-top: 3px double var(--comp-ink); font-size: 8.5pt; }
 .comp__assinatura { display: flex; flex-direction: column; align-items: center; width: 70mm; margin: 10mm auto 3mm; font-size: 8.5pt; }
 .comp__linha { display: block; width: 100%; border-top: 1px solid var(--comp-ink); margin-bottom: 1mm; }

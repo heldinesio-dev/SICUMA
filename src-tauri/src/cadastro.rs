@@ -5,7 +5,7 @@
 //! `escrita::gravar_com`, que grava os dois documentos, faz um só COMMIT e compensa as falhas.
 //! Os registos são imutáveis, por isso um inscrito incompleto não se poderia corrigir depois.
 //!
-//! Ainda sem Command: a ligação ao formulário pertence à Etapa 05.
+//! O Command está em `commands::cadastro`.
 
 use crate::database::validacao::{validar_datas_inscricao, Data};
 use crate::database::{configuracao, BaseDados};
@@ -15,6 +15,7 @@ use crate::documentos::leitura::{self, EstadoDocumento};
 use crate::documentos::{DocumentoGuardado, TipoDocumento};
 use crate::errors::{registar, ErroBd};
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::Deserialize;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -22,7 +23,8 @@ const SEQUENCIA_MAXIMA: u32 = 99_999;
 
 /// Dados do formulário. Sem `Debug`, para nunca acabarem num registo de diagnóstico.
 /// Os campos opcionais vão vazios. A idade, o número e as datas do registo não se recebem.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DadosInscrito {
     pub nome_completo: String,
     /// `AAAA-MM-DD`.
@@ -104,8 +106,17 @@ fn invalido(codigo: &'static str, mensagem: &str) -> ErroBd {
     }
 }
 
+/// Mesma regra de `validarTelefone` (validacoes.js): 9 ou mais dígitos, começa por `+` ou dígito e
+/// só admite espaço, `-`, `(` e `)` como separadores.
+fn telefone_valido(t: &str) -> bool {
+    t.starts_with(|c: char| c == '+' || c.is_ascii_digit())
+        && t.chars()
+            .skip(1)
+            .all(|c| c.is_ascii_digit() || c.is_whitespace() || "-()".contains(c))
+        && t.chars().filter(char::is_ascii_digit).count() >= 9
+}
+
 /// Apara os textos e confirma os campos obrigatórios que não dependem da data de hoje.
-/// O formato dos telefones não é verificado: a regra ainda está por confirmar.
 fn normalizar(d: &DadosInscrito) -> Result<DadosInscrito, ErroBd> {
     let t = |s: &str| s.trim().to_owned();
     let escolar = |s: &str| if d.estudante { t(s) } else { String::new() };
@@ -135,6 +146,15 @@ fn normalizar(d: &DadosInscrito) -> Result<DadosInscrito, ErroBd> {
             "TELEFONE_OBRIGATORIO",
             "Indique o telefone principal.",
         ));
+    }
+    for (codigo, telefone) in [
+        ("TELEFONE_INVALIDO", &d.telefone_principal),
+        ("TELEFONE_ALTERNATIVO_INVALIDO", &d.telefone_alternativo),
+        ("TELEFONE_RESPONSAVEL_INVALIDO", &d.telefone_responsavel),
+    ] {
+        if !telefone.is_empty() && !telefone_valido(telefone) {
+            return Err(invalido(codigo, "Número de telefone inválido."));
+        }
     }
     Ok(d)
 }
@@ -428,6 +448,48 @@ mod testes {
 
         assert_eq!(contar(&bd, "inscritos"), 0);
         assert!(!caminhos::pasta_documentos(&bd).exists());
+    }
+
+    #[test]
+    fn telefones_seguem_a_regra_do_formulario() {
+        for t in [
+            "900000000",
+            "+244 900 000 000",
+            "900-000-000",
+            "9(00) 000 000",
+        ] {
+            assert!(telefone_valido(t), "{t}");
+        }
+        for t in [
+            "90000000",
+            "+",
+            "(244) 900000000",
+            "900000000a",
+            "900+000000",
+            "٩٠٠٠٠٠٠٠٠",
+        ] {
+            assert!(!telefone_valido(t), "{t}");
+        }
+        type Campo = fn(&mut DadosInscrito) -> &mut String;
+        let campos: [(&str, Campo); 3] = [
+            ("TELEFONE_INVALIDO", |d| &mut d.telefone_principal),
+            ("TELEFONE_ALTERNATIVO_INVALIDO", |d| {
+                &mut d.telefone_alternativo
+            }),
+            ("TELEFONE_RESPONSAVEL_INVALIDO", |d| {
+                &mut d.telefone_responsavel
+            }),
+        ];
+        let (_t, bd) = bd_nova();
+        for (codigo, campo) in campos {
+            let mut d = adulto();
+            *campo(&mut d) = "123".into();
+            assert_eq!(
+                cadastrar(&bd, &d, &png(), &pdf()).unwrap_err().codigo(),
+                codigo
+            );
+        }
+        assert_eq!(contar(&bd, "inscritos"), 0);
     }
 
     #[test]

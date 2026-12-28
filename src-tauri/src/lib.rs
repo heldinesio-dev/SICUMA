@@ -32,6 +32,7 @@ pub fn run() {
             commands::sistema::testar_comunicacao,
             commands::base_dados::obter_estado_base_dados,
             commands::base_dados::obter_configuracao,
+            commands::cadastro::cadastrar_inscrito,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao construir o SICUMA");

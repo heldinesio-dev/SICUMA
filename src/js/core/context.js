@@ -2,13 +2,11 @@
 export const demoContext = {
   cap: "CAP de demonstração",
   role: "Administrador",
-  capCodigo: "CAP001",
-  demonstracao: true, // quando a configuração real existir, passa a false e o comprovativo deixa de se marcar como demonstrativo
   unidade: {
-    provincia: "Província (demonstração)",
-    municipio: "Município (demonstração)",
-    divisao: "Divisão (demonstração)",
-    cap: "CAP001",
-    responsavel: "Unidade responsável (demonstração)",
+    // Fictícios: aparecem no comprovativo sem qualquer marca. Substituir pela configuração antes do uso real.
+    provincia: "Exemplo",
+    municipio: "Exemplo Norte",
+    divisao: "Exemplo A",
+    responsavel: "Secretariado Exemplo",
   },
 };

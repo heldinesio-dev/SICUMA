@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cadastrar-inscrito"
+description = "Enables the cadastrar_inscrito command without any pre-configured scope."
+commands.allow = ["cadastrar_inscrito"]
+
+[[permission]]
+identifier = "deny-cadastrar-inscrito"
+description = "Denies the cadastrar_inscrito command without any pre-configured scope."
+commands.deny = ["cadastrar_inscrito"]

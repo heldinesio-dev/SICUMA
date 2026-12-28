@@ -3,6 +3,10 @@
 const TIPOS_RUST = ["validacao", "execucao", "indisponivel"];
 const MENSAGEM_COMUNICACAO = "Não foi possível comunicar com o sistema. Reinicie a aplicação e tente novamente.";
 
+/** Código do Rust para "não se sabe se ficou registado". */
+export const CADASTRO_INCERTO = "DOC_ESTADO_INCERTO";
+const MENSAGEM_INCERTO = "Não foi possível confirmar se o cadastro ficou registado. Não o repita: reinicie a aplicação e consulte o registo antes de continuar.";
+
 /** `tipo`: validacao | execucao | indisponivel (vêm do Rust) | comunicacao (falha do canal). */
 export class ErroNativo extends Error {
   constructor(tipo, codigo, mensagem) {
@@ -42,3 +46,35 @@ export const testarComunicacao = (mensagem, { simularErro } = {}) => invocar("te
 /** Estado da base de dados (versão do esquema, integridade, total). Sem caminhos nem dados pessoais. */
 export const obterEstadoBaseDados = () => invocar("obter_estado_base_dados");
 export const obterConfiguracao = () => invocar("obter_configuracao");
+
+async function lerFicheiro(ficheiro, codigo) {
+  try {
+    return new Uint8Array(await ficheiro.arrayBuffer());
+  } catch {
+    // Movido, apagado ou alterado depois de seleccionado. Ainda nada foi enviado.
+    throw new ErroNativo("validacao", codigo, "Não foi possível ler o ficheiro. Seleccione-o novamente.");
+  }
+}
+
+/** Regista o inscrito numa única operação. Corpo binário, descrito em `commands/cadastro.rs`:
+ *  [u32 LE: bytes do JSON][u32 LE: bytes da fotografia][JSON][fotografia][BI].
+ *  @returns {Promise<{inscritoId:number, numeroInscricao:string, dataRegisto:string}>} */
+export async function cadastrarInscrito(dados, fotografia, bi) {
+  const json = new TextEncoder().encode(JSON.stringify(dados));
+  const foto = await lerFicheiro(fotografia, "FOTOGRAFIA_ILEGIVEL");
+  const documento = await lerFicheiro(bi, "BI_ILEGIVEL");
+  const corpo = new Uint8Array(8 + json.length + foto.length + documento.length);
+  const tamanhos = new DataView(corpo.buffer);
+  tamanhos.setUint32(0, json.length, true);
+  tamanhos.setUint32(4, foto.length, true);
+  corpo.set(json, 8);
+  corpo.set(foto, 8 + json.length);
+  corpo.set(documento, 8 + json.length + foto.length);
+  try {
+    return await invocar("cadastrar_inscrito", corpo);
+  } catch (erro) {
+    if (erro.tipo !== "comunicacao") throw erro;
+    // O pedido pode ter sido executado sem que a resposta chegasse: nunca sugerir repetir.
+    throw new ErroNativo("execucao", CADASTRO_INCERTO, MENSAGEM_INCERTO);
+  }
+}
