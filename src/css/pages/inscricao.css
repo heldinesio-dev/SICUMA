@@ -8,7 +8,7 @@
 .field--wide { grid-column: 1 / -1; }
 .personal { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: var(--space-5); }
 .photo { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
-.photo__frame { display: grid; place-items: center; width: 160px; height: 200px; overflow: hidden; background: var(--color-bg); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); color: var(--color-text-muted); }
+.photo__frame { cursor: pointer; display: grid; place-items: center; width: 160px; height: 200px; overflow: hidden; background: var(--color-bg); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); color: var(--color-text-muted); }
 .photo__frame img { width: 100%; height: 100%; object-fit: cover; }
 .photo__placeholder { width: 40px; height: 40px; }
 .photo__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -17,6 +17,23 @@
 .doc__info { flex: 1; min-width: 0; }
 .doc__status { font-size: var(--text-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .doc__status.is-set { color: var(--color-text); font-weight: 600; }
+.form__limpar { margin-right: auto; }
+.passos { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.passos button { height: 100%; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); font-weight: 600; text-align: left; color: var(--color-text-muted); }
+.passos button[disabled] { cursor: default; }
+.passos button:not([disabled]):hover { border-color: var(--color-text); }
+.passos__num { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; border: 2px solid currentColor; font-size: var(--text-sm); }
+.passos .is-feito { color: var(--color-text); }
+.passos .is-feito .passos__num { background: var(--color-gold); border-color: var(--color-gold); }
+.passos [aria-current] { color: var(--color-red); border-color: var(--color-red); background: var(--color-red-soft); }
+.passos [aria-current] .passos__num { background: var(--color-red); border-color: var(--color-red); color: var(--color-on-red); }
+.revisao { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.revisao img { width: 120px; height: 150px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--color-border-strong); }
+.revisao__grupo + .revisao__grupo { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.revisao__topo { display: flex; align-items: center; justify-content: space-between; }
+.revisao dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-5); margin: 0; }
+.revisao dt { font-size: var(--text-xs); color: var(--color-text-muted); }
+.revisao dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .form__actions { display: flex; justify-content: flex-end; gap: var(--space-3); padding-top: var(--space-2); }
 
 .resultado { display: flex; flex-direction: column; gap: var(--space-4); }

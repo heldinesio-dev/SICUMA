@@ -5,7 +5,7 @@
     <p class="form__legend"><span class="req" aria-hidden="true">*</span> Campo obrigatório</p>
 
     <section class="card form-section" aria-labelledby="sec-cap">
-      <div class="form-section__head"><h2 id="sec-cap">Dados da CAP</h2><p>Unidade que regista os inscritos e emite os comprovativos.</p></div>
+      <div class="form-section__head"><h2 id="sec-cap">Dados da CAP</h2><p>Aparecem no número de inscrição e nos comprovativos.</p></div>
       <div class="form-section__body fields">
         <div class="field">
           <label class="field__label" for="codigo">Código da CAP <span class="req" aria-hidden="true">*</span></label>
@@ -37,7 +37,7 @@
       </div>
     </section>
 
-    <p id="cap-estado" role="status" tabindex="-1"></p>
+    <p id="cap-estado" class="estado" role="status" tabindex="-1"></p>
     <div class="form__actions">
       <button class="btn btn--primary" type="submit">Guardar configuração</button>
     </div>
@@ -66,13 +66,13 @@
       </div>
     </section>
 
-    <p id="codigo-estado" role="status" tabindex="-1"></p>
+    <p id="codigo-estado" class="estado" role="status" tabindex="-1"></p>
     <div class="form__actions">
       <button class="btn btn--primary" type="submit"></button>
     </div>
   </form>
 
-  <p id="cap-indisponivel" role="alert" hidden></p>
+  <p id="cap-indisponivel" class="estado estado--erro" role="alert" hidden></p>
 
   <dialog id="dlg-cap" class="dialog" aria-labelledby="dlg-cap-titulo">
     <form id="form-autorizacao" novalidate>

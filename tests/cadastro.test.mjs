@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cadastrarInscrito, CADASTRO_INCERTO } from "../src/js/services/sistema-nativo.js";
 import { dadosDoInscrito, registoConfirmado, campoDoErro } from "../src/js/utils/registo.js";
-import { validarFotografia, validarBi } from "../src/js/utils/validacoes.js";
+import { validarFotografia, validarBi, validarCadastro, CAMPOS_POR_PASSO, passoDoCampo } from "../src/js/utils/validacoes.js";
 
 const instalar = (invoke) => { globalThis.__TAURI__ = { core: { invoke } }; };
 afterEach(() => { delete globalThis.__TAURI__; });
@@ -73,4 +73,13 @@ test("limites de tamanho: 3 MiB para a fotografia, 4 MiB para o BI", () => {
   assert.equal(validarBi(pdf(4 * MIB)), null);
   assert.match(validarBi(pdf(4 * MIB + 1)), /4 MiB/);
   for (const erro of [validarFotografia(png(0)), validarBi(pdf(0))]) assert.match(erro, /vazio/);
+});
+
+test("todos os campos com regras pertencem a um só passo", () => {
+  const campos = Object.values(CAMPOS_POR_PASSO).flat();
+  assert.equal(new Set(campos).size, campos.length);
+  const estudanteMenor = { estudante: "sim", nascimento: "2015-01-01", telefoneAlt: "1" };
+  const comErro = new Set([...Object.keys(validarCadastro(estudanteMenor, new Date(2026, 11, 28))), ...Object.keys(validarCadastro({}))]);
+  assert.deepEqual([...comErro].sort(), [...campos].sort());
+  assert.deepEqual(["nome", "responsavel", "bi"].map(passoDoCampo), [1, 2, 3]);
 });

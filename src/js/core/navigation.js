@@ -3,35 +3,35 @@
 const routes = {
   consulta: {
     title: "Consultar Inscritos",
-    description: "Pesquisar e consultar os registos cadastrados.",
+    description: "Procure uma pessoa e abra a sua ficha.",
     html: "pages/consulta.html",
     css: "css/pages/consulta.css",
     js: "../pages/consulta.js",
   },
   inscricao: {
     title: "Nova Inscrição",
-    description: "Preencha os dados e anexe os documentos para concluir o cadastro.",
+    description: "Três passos: pessoa, contactos e BI.",
     html: "pages/inscricao.html",
     css: "css/pages/inscricao.css",
     js: "../pages/inscricao.js",
   },
   comprovativos: {
     title: "Comprovativos",
-    description: "Comprovativos dos inscritos registados em cada mês.",
+    description: "Escolha o mês para ver e guardar os comprovativos.",
     html: "pages/comprovativos.html",
     css: "css/pages/consulta.css", // a mesma lista, com outros filtros
     js: "../pages/comprovativos.js",
   },
   definicoes: {
     title: "Definições",
-    description: "Dados da CAP usados nos números de inscrição e nos comprovativos.",
+    description: "Dados da CAP e código de autorização.",
     html: "pages/definicoes.html",
     css: "css/pages/inscricao.css", // os mesmos componentes de formulário
     js: "../pages/definicoes.js",
   },
   dashboard: {
     title: "Painel Principal",
-    description: "Resumo da actividade de inscrições.",
+    description: "Registe uma pessoa ou procure um inscrito.",
     html: "pages/dashboard.html",
     css: "css/pages/dashboard.css",
     js: "../pages/dashboard.js",
@@ -47,7 +47,8 @@ export const onNavigate = (fn) => listeners.push(fn);
 /** Impede sair da página enquanto uma gravação decorre: o resultado perder-se-ia. */
 export const bloquearNavegacao = (sim) => { bloqueada = sim; };
 
-export async function navigate(name) {
+/** `opcoes`: entregues ao `init` da página, por exemplo o termo a pesquisar. */
+export async function navigate(name, opcoes = {}) {
   const route = routes[name];
   if (!route || bloqueada) return;
 
@@ -66,6 +67,7 @@ export async function navigate(name) {
 
   if (bloqueada) return; // a gravação começou enquanto a página carregava
   view.innerHTML = html;
-  page?.init?.(view);
+  page?.init?.(view, opcoes);
+  window.scrollTo({ top: 0 });
   listeners.forEach((fn) => fn(name, route));
 }

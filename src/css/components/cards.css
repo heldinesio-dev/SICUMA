@@ -1,8 +1,9 @@
 .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
 .card__header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
 .card__body { padding: var(--space-5); }
-.stat { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; padding: var(--space-4) var(--space-5); }
-.stat__icon { margin-bottom: var(--space-2); }
+.stat { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: center; align-content: center; padding: var(--space-4); }
+.stat__icon { grid-row: span 2; }
+.stat__note { grid-column: 1 / -1; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .stat__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); background: var(--color-gold-soft); color: var(--color-text); flex: none; }
 .stat__label { font-size: var(--text-sm); color: var(--color-text-muted); }
 .stat__value { font-size: var(--text-stat); font-weight: 700; line-height: 1.15; }

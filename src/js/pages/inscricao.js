@@ -1,13 +1,14 @@
-import { calcularIdade, validarCadastro, validarFotografia, validarBi, validarNascimento, MAIORIDADE } from "../utils/validacoes.js";
+import { calcularIdade, validarCadastro, validarFotografia, validarBi, validarNascimento, MAIORIDADE, CAMPOS_POR_PASSO, passoDoCampo } from "../utils/validacoes.js";
 import { renderResultado } from "./inscricao-resultado.js";
 import { dadosDoInscrito, registoConfirmado, campoDoErro } from "../utils/registo.js";
 import { cadastrarInscrito, obterConfiguracao, CADASTRO_INCERTO } from "../services/sistema-nativo.js";
 import { dadosDaCap } from "../utils/cap.js";
 import { bloquearNavegacao } from "../core/navigation.js";
-import { el } from "../utils/dom.js";
+import { el, fmtData } from "../utils/dom.js";
 
 // Ordem dos campos no ecrã, para focar o primeiro erro.
-const ORDEM = ["fotografia", "nome", "nascimento", "estudante", "classe", "escola", "telefone", "telefoneAlt", "responsavel", "bi"];
+const ORDEM = Object.values(CAMPOS_POR_PASSO).flat();
+const ULTIMO_PASSO = 3;
 const FOCO = { fotografia: "#foto-escolher", estudante: 'input[name="estudante"]', bi: "#bi-escolher" };
 
 export function init(root) {
@@ -71,6 +72,7 @@ export function init(root) {
       atualizar();
     });
   }
+  $("#foto-frame").addEventListener("click", () => foto.input.click()); // atalho de rato; o botão serve o teclado
   ligarFicheiro(foto, "fotografia", validarFotografia, atualizarFoto);
   ligarFicheiro(bi, "bi", validarBi, atualizarBi);
 
@@ -95,6 +97,85 @@ export function init(root) {
   }
   form.querySelectorAll('input[name="estudante"]').forEach((r) => r.addEventListener("change", atualizarEstudante));
 
+  // ---- passos ----
+  let passo = 1;
+  const btnVoltar = $("#btn-voltar");
+  function irPara(n, { focar: comFoco = true } = {}) {
+    passo = n;
+    for (const div of form.querySelectorAll("[data-passo]")) div.hidden = Number(div.dataset.passo) !== n;
+    for (const b of form.querySelectorAll(".passos [data-ir]")) {
+      const p = Number(b.dataset.ir);
+      b.disabled = p >= n; // só se volta atrás; em frente é com «Continuar», que valida
+      b.classList.toggle("is-feito", p < n);
+      if (p === n) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+    }
+    btnVoltar.hidden = n === 1;
+    btnCadastrar.textContent = n === ULTIMO_PASSO ? "Cadastrar" : "Continuar";
+    if (n === ULTIMO_PASSO) renderRevisao();
+    if (comFoco) {
+      form.querySelector(`[data-passo="${n}"] h2`).focus({ preventScroll: true });
+      window.scrollTo({ top: 0 });
+    }
+  }
+  form.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ir]");
+    if (b) irPara(Number(b.dataset.ir));
+  });
+  btnVoltar.addEventListener("click", () => irPara(passo - 1));
+
+  const recolher = () => ({
+    nome: campo("nome").value, fotografia: foto.input.files[0] ?? null, nascimento: valorNascimento(), estudante: estudante(),
+    classe: campo("classe").value, escola: campo("escola").value, profissao: campo("profissao").value, morada: campo("morada").value,
+    telefone: campo("telefone").value, telefoneAlt: campo("telefoneAlt").value, responsavel: campo("responsavel").value, bi: bi.input.files[0] ?? null,
+  });
+
+  function renderRevisao() {
+    const d = dadosDoInscrito(recolher());
+    const grupo = (titulo, destino, pares) => {
+      const g = el("div", "revisao__grupo");
+      const topo = el("div", "revisao__topo");
+      const alterar = el("button", "btn btn--ghost", "Alterar");
+      alterar.type = "button";
+      alterar.dataset.ir = destino;
+      alterar.setAttribute("aria-label", `Alterar: ${titulo}`);
+      topo.append(el("h3", "", titulo), alterar);
+      const dl = el("dl");
+      for (const [rotulo, valor] of pares) {
+        const bloco = el("div");
+        bloco.append(el("dt", "", rotulo), el("dd", "", valor || "—"));
+        dl.append(bloco);
+      }
+      g.append(topo, dl);
+      return g;
+    };
+    const dados = el("div");
+    dados.append(
+      grupo("Pessoa", 1, [
+        ["Nome completo", d.nomeCompleto],
+        ["Data de nascimento", `${fmtData(new Date(`${d.dataNascimento}T00:00:00`))} (${$("#idade").value})`],
+        ["É estudante?", d.estudante ? "Sim" : "Não"],
+        ...(d.estudante ? [["Classe escolar", d.classeEscolar], ["Escola", d.escola]] : []),
+      ]),
+      grupo("Contactos e morada", 2, [
+        ["Telefone principal", d.telefonePrincipal],
+        ["Telefone alternativo", d.telefoneAlternativo],
+        ...(d.telefoneResponsavel ? [["Telefone do responsável", d.telefoneResponsavel]] : []),
+        ["Profissão", d.profissao],
+        ["Morada", d.morada],
+      ])
+    );
+    $("#revisao").replaceChildren(Object.assign(el("img"), { src: fotoUrl, alt: "Fotografia escolhida" }), dados);
+  }
+
+  // Ao sair de um campo preenchido, avisa logo; um erro à vista desaparece assim que é corrigido.
+  const erroDoCampo = (nome) => validarCadastro(recolher())[nome];
+  form.addEventListener("focusout", ({ target }) => {
+    if (ORDEM.includes(target.name) && target.matches("input:not([type=file]):not([type=radio])") && (target.value.trim() || target.validity.badInput)) mostrarErro(target.name, erroDoCampo(target.name));
+  });
+  form.addEventListener("input", ({ target }) => {
+    if (ORDEM.includes(target.name) && target.type !== "file" && !$(`[data-error="${target.name}"]`).hidden && !erroDoCampo(target.name)) mostrarErro(target.name, null);
+  });
+
   // ---- limpar ----
   const dialogo = $("#dlg-limpar");
   const preenchido = () => [...new FormData(form).values()].some((v) => (v instanceof File ? v.size > 0 : String(v).trim() !== ""));
@@ -103,6 +184,7 @@ export function init(root) {
     limparErros();
     btnCadastrar.disabled = false;
     atualizarFoto(); atualizarBi(); atualizarIdade(); atualizarEstudante();
+    irPara(1, { focar: false });
   }
   $("#btn-limpar").addEventListener("click", () => (preenchido() ? dialogo.showModal() : repor()));
   dialogo.addEventListener("close", () => { if (dialogo.returnValue === "limpar") repor(); dialogo.returnValue = ""; });
@@ -114,13 +196,15 @@ export function init(root) {
     aGravar = sim;
     bloquearNavegacao(sim);
     form.inert = sim;
+    void form.offsetWidth; // o WebKit só volta a aceitar `focus()` depois de recalcular o `inert`
     btnCadastrar.disabled = sim;
     btnCadastrar.textContent = sim ? "A registar…" : "Cadastrar";
-    $("#btn-limpar").disabled = sim;
+    $("#btn-limpar").disabled = btnVoltar.disabled = sim;
   }
   function mostrarFalha(erro) {
     const nome = erro.tipo === "validacao" ? campoDoErro(erro.codigo) : null;
     if (nome) {
+      if (passoDoCampo(nome) !== passo) irPara(passoDoCampo(nome));
       mostrarErro(nome, erro.message);
       focar(nome);
       return;
@@ -136,17 +220,19 @@ export function init(root) {
     e.preventDefault();
     if (aGravar || btnCadastrar.disabled) return;
     mostrarErroGeral(null);
-    const dados = {
-      nome: campo("nome").value, fotografia: foto.input.files[0] ?? null, nascimento: valorNascimento(), estudante: estudante(),
-      classe: campo("classe").value, escola: campo("escola").value, profissao: campo("profissao").value, morada: campo("morada").value,
-      telefone: campo("telefone").value, telefoneAlt: campo("telefoneAlt").value, responsavel: campo("responsavel").value, bi: bi.input.files[0] ?? null,
-    };
+    const dados = recolher();
     const erros = validarCadastro(dados);
-    ORDEM.forEach((n) => mostrarErro(n, erros[n]));
-
-    const primeiro = ORDEM.find((n) => erros[n]);
+    // Antes do último passo só contam os campos já vistos.
+    const vistos = ORDEM.filter((n) => passoDoCampo(n) <= passo);
+    vistos.forEach((n) => mostrarErro(n, erros[n]));
+    const primeiro = vistos.find((n) => erros[n]);
     if (primeiro) {
+      if (passoDoCampo(primeiro) !== passo) irPara(passoDoCampo(primeiro));
       focar(primeiro);
+      return;
+    }
+    if (passo < ULTIMO_PASSO) {
+      irPara(passo + 1);
       return;
     }
 

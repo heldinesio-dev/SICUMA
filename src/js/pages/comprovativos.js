@@ -4,7 +4,7 @@ import { prepararLote } from "../comprovativo/lote.js";
 import { imprimir } from "../comprovativo/impressao.js";
 import { renderVisualizador } from "../comprovativo/visualizador.js";
 import { inscritosDoMes, anosComInscritos, dividirEmPartes, ordenarPorData, paginar } from "../utils/pesquisa.js";
-import { el, fmtDataCurta } from "../utils/dom.js";
+import { el, fmtDataCurta, linhaClicavel } from "../utils/dom.js";
 
 const POR_PAGINA = 25;
 const POR_PDF = 100; // acima disto o ficheiro fica pesado e a janela do sistema demora a abrir
@@ -52,7 +52,7 @@ export async function init(root) {
     $("#comp-mes").textContent = `${MESES[mes.selectedIndex]} de ${ano.value}`;
     $("#comp-total").textContent = `(${pag.total})`;
     mostrarErro(null);
-    mostrarMensagem(pag.total ? "" : "Não há inscritos registados neste mês.");
+    mostrarMensagem(pag.total ? "" : "Não há inscritos neste mês. Escolha outro mês ou ano.");
     $("#pag-info").textContent = `Página ${pag.pagina} de ${pag.paginas}`;
     $("#pag-anterior").disabled = pag.pagina <= 1;
     $("#pag-seguinte").disabled = pag.pagina >= pag.paginas;
@@ -62,8 +62,9 @@ export async function init(root) {
       ver.type = "button";
       ver.setAttribute("aria-label", `Ver comprovativo de ${r.nomeCompleto}`);
       ver.addEventListener("click", () => abrir(r.id, ver));
-      const celulas = [el("span", "table__num", r.numeroInscricao), r.nomeCompleto, fmtDataCurta(new Date(`${r.dataRegisto}T00:00:00`)), ver];
+      const celulas = [r.nomeCompleto, el("span", "table__num", r.numeroInscricao), fmtDataCurta(new Date(`${r.dataRegisto}T00:00:00`)), ver];
       for (const c of celulas) tr.insertCell().append(c);
+      linhaClicavel(tr, ver);
       return tr;
     }));
   }

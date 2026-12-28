@@ -21,6 +21,11 @@ export async function init(root) {
     campo(nome).setAttribute("aria-invalid", mensagem ? "true" : "false");
   }
 
+  function mostrarEstado(p, mensagem, falhou = false) {
+    p.textContent = mensagem;
+    p.classList.toggle("estado--erro", falhou);
+  }
+
   // Campos fora do formulário da CAP: o erro fica em `#err-<id>`.
   function erroEm(id, mensagem) {
     const p = $(`#err-${id}`);
@@ -35,7 +40,7 @@ export async function init(root) {
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (botao.disabled) return;
-    estado.textContent = "";
+    mostrarEstado(estado, "");
     const cap = Object.fromEntries(nomes.map((n) => [n, campo(n).value.trim()]));
     cap.codigo = cap.codigo.toUpperCase();
     const erros = validarCap(cap);
@@ -72,7 +77,7 @@ export async function init(root) {
       await guardarConfiguracaoCap(porGuardar, autorizacao.value);
       dialogo.close();
       campo("codigo").value = porGuardar.codigo;
-      estado.textContent = "Configuração guardada.";
+      mostrarEstado(estado, "Configuração guardada.");
       actualizarCap();
     } catch (erro) {
       if (["AUTORIZACAO_RECUSADA", "AUTORIZACAO_ESPERA"].includes(erro.codigo)) {
@@ -87,7 +92,7 @@ export async function init(root) {
         mostrarErro(nome, erro.message);
         campo(nome).focus();
       } else {
-        estado.textContent = erro.message;
+        mostrarEstado(estado, erro.message, true);
         estado.focus();
       }
     } finally {
@@ -119,7 +124,7 @@ export async function init(root) {
   formCodigo.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (botaoCodigo.disabled) return;
-    estadoCodigo.textContent = "";
+    mostrarEstado(estadoCodigo, "");
     const erros = validarCodigoNovo(novo.value, repetido.value);
     const faltaActual = definido && !actual.value;
     erroEm("codigo-actual", faltaActual ? "Indique o código actual." : null);
@@ -136,7 +141,7 @@ export async function init(root) {
       await (alterar ? alterarCodigoAutorizacao(actual.value, novo.value) : definirCodigoAutorizacao(novo.value));
       formCodigo.reset();
       mostrarAutorizacao("definido");
-      estadoCodigo.textContent = alterar ? "Código alterado." : "Código definido. Preencha agora os dados da CAP.";
+      mostrarEstado(estadoCodigo, alterar ? "Código alterado." : "Código definido. Preencha agora os dados da CAP.");
       if (!alterar) campo("codigo").focus();
     } catch (erro) {
       if (alterar && erro.codigo === "AUTORIZACAO_RECUSADA") {
@@ -144,7 +149,7 @@ export async function init(root) {
         erroEm("codigo-actual", `${erro.message} Se já o tinha mudado, use o novo.`);
         actual.focus();
       } else {
-        estadoCodigo.textContent = erro.message;
+        mostrarEstado(estadoCodigo, erro.message, true);
         estadoCodigo.focus();
       }
     } finally {

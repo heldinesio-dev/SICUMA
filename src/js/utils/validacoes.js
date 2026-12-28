@@ -79,3 +79,11 @@ export function validarCadastro(d, ref = new Date()) {
   falha("bi", validarBi(d.bi));
   return erros;
 }
+
+/** Campos de cada passo do cadastro, pela ordem do ecrã (a do foco no primeiro erro). */
+export const CAMPOS_POR_PASSO = {
+  1: ["fotografia", "nome", "nascimento", "estudante", "classe", "escola"],
+  2: ["telefone", "telefoneAlt", "responsavel"],
+  3: ["bi"],
+};
+export const passoDoCampo = (campo) => Number(Object.keys(CAMPOS_POR_PASSO).find((p) => CAMPOS_POR_PASSO[p].includes(campo)));

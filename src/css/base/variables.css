@@ -14,16 +14,16 @@
   --color-gold-soft: #fbf1c4;
 
   --color-text: #242424;
-  --color-text-muted: #6b675f;
+  --color-text-muted: #5c584f;
   --color-on-red: #ffffff;
 
   --font-sans: -apple-system, "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
-  --text-xs: 0.8125rem;
-  --text-sm: 0.875rem;
+  --text-xs: 0.875rem;
+  --text-sm: 0.9375rem;
   --text-md: 1rem;
   --text-lg: 1.25rem;
-  --text-xl: 1.625rem;
-  --text-stat: 2rem;
+  --text-xl: 1.75rem;
+  --text-stat: 1.875rem;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -32,8 +32,11 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+
+  --alvo: 44px; /* altura mínima de tudo o que se clica */
+  --transicao: 140ms ease-out;
 
   --shadow-sm: 0 1px 2px rgba(36, 36, 36, 0.06);
   --focus-ring: 0 0 0 3px rgba(215, 25, 32, 0.35);

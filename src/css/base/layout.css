@@ -1,6 +1,10 @@
 .app { display: grid; grid-template-columns: var(--sidebar-width) 1fr; min-height: 100vh; }
 .workspace { display: flex; flex-direction: column; min-width: 0; }
 .view { flex: 1; padding: var(--space-5) var(--space-6) var(--space-6); }
+/* Entrada discreta ao mudar de página. Sem opacidade: o WebKit suspende animações em janelas tapadas
+   e o conteúdo ficaria invisível. */
+.view > * { animation: entrar 180ms ease-out; }
+@keyframes entrar { from { transform: translateY(8px); } }
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .sprite { position: absolute; }

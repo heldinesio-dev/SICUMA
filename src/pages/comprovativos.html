@@ -1,7 +1,7 @@
 <div class="consulta">
   <form class="card toolbar toolbar--mes" id="periodo" novalidate>
     <div class="field">
-      <label class="field__label" for="mes">Mês do cadastro</label>
+      <label class="field__label" for="mes">Mês</label>
       <select class="input" id="mes"></select>
     </div>
     <div class="field">
@@ -20,9 +20,9 @@
       </div>
     </div>
     <p class="results__vazio" id="comp-erro" role="alert" hidden></p>
-    <p class="results__vazio" id="lote-estado" role="status" hidden></p>
+    <p class="estado lote__estado" id="lote-estado" role="status" hidden></p>
     <table class="table">
-      <thead><tr><th scope="col">N.º de inscrição</th><th scope="col">Nome completo</th><th scope="col">Data do cadastro</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
+      <thead><tr><th scope="col">Nome completo</th><th scope="col">N.º de inscrição</th><th scope="col">Data</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
       <tbody id="comp-corpo"></tbody>
     </table>
     <p class="results__vazio" id="comp-vazio" role="status" hidden></p>

@@ -40,14 +40,16 @@ export function renderDetalhe(container, r, { documentos, fotografiaUrl, aoVolta
   voltar.type = "button";
   voltar.addEventListener("click", aoVoltar);
   const titulo = el("div", "detalhe__titulo");
-  titulo.append(el("h2", "", r.nomeCompleto), el("p", "", r.numeroInscricao));
-  const ficha = el("button", "btn btn--primary", "Consultar ficha de inscrição");
+  const nome = el("h2", "", r.nomeCompleto);
+  nome.tabIndex = -1;
+  titulo.append(nome, el("p", "", r.numeroInscricao));
+  const ficha = el("button", "btn btn--primary", "Ver comprovativo");
   ficha.type = "button";
   ficha.addEventListener("click", aoVerFicha);
   const topo = el("div", "detalhe__topo");
   topo.append(voltar, titulo, ficha);
 
-  const aviso = el("p", "detalhe__aviso", "Registo definitivo: os dados não podem ser editados.");
+  const aviso = el("p", "detalhe__aviso", "Este registo é definitivo: os dados não podem ser alterados.");
 
   const foto = el("div", "detalhe__foto", fotografiaUrl ? "" : "Fotografia indisponível");
   if (fotografiaUrl) foto.append(Object.assign(el("img"), { src: fotografiaUrl, alt: `Fotografia de ${r.nomeCompleto}` }));
@@ -58,7 +60,7 @@ export function renderDetalhe(container, r, { documentos, fotografiaUrl, aoVolta
       ["Nome completo", r.nomeCompleto],
       ["Data de nascimento", fmtData(nasc)],
       ["Idade", `${calcularIdade(r.dataNascimento)} anos`],
-      ["Condição de estudante", r.estudante === "sim" ? "Sim" : "Não"],
+      ["É estudante?", r.estudante === "sim" ? "Sim" : "Não"],
     ])
   );
 
@@ -71,15 +73,15 @@ export function renderDetalhe(container, r, { documentos, fotografiaUrl, aoVolta
 
   const blocos = [
     secao("Dados pessoais", pessoal),
-    ...(r.estudante === "sim" ? [secao("Informação escolar", grelha([["Classe escolar", r.classeEscolar], ["Escola", r.escola]]))] : []),
-    secao("Informação profissional e residência", grelha([["Profissão", r.profissao], ["Morada", r.morada]])),
+    ...(r.estudante === "sim" ? [secao("Escola", grelha([["Classe escolar", r.classeEscolar], ["Escola", r.escola]]))] : []),
+    secao("Profissão e morada", grelha([["Profissão", r.profissao], ["Morada", r.morada]])),
     secao("Contactos", grelha([
       ["Telefone principal", r.telefonePrincipal],
       ["Telefone alternativo", r.telefoneAlternativo],
       ...(r.telefoneResponsavel ? [["Telefone do responsável", r.telefoneResponsavel]] : []),
     ])),
-    secao("Documentação", docs),
-    secao("Informação administrativa do registo", grelha([
+    secao("Documentos", docs),
+    secao("Registo", grelha([
       ["Número de inscrição", r.numeroInscricao],
       ["Data de inscrição", fmtData(registo)],
       ["Estado", r.estado],

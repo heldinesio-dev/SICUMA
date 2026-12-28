@@ -1,52 +1,40 @@
 <div class="dashboard">
-  <div class="dashboard__main">
-    <section class="dashboard__stats" aria-label="Indicadores">
-      <article class="card stat">
-        <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg></span>
-        <p class="stat__label">Total de inscritos</p><p class="stat__value" data-stat="total"></p>
-      </article>
-      <article class="card stat">
-        <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-today" /></svg></span>
-        <p class="stat__label">Inscrições de hoje</p><p class="stat__value" data-stat="today"></p>
-      </article>
-      <article class="card stat">
-        <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg></span>
-        <p class="stat__label">Inscrições do mês</p><p class="stat__value" data-stat="month"></p>
-      </article>
-      <article class="card stat">
-        <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg></span>
-        <p class="stat__label">Última inscrição</p><p class="stat__value" data-stat="last"></p><p class="stat__note" data-stat="lastNote"></p>
-      </article>
-    </section>
-
-    <section class="card" aria-labelledby="recent-title">
-      <div class="card__header">
-        <h2 id="recent-title">Inscrições recentes</h2>
+  <div class="dashboard__inicio">
+    <button class="action" type="button" data-route="inscricao"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg><span>Nova Inscrição<span class="action__hint">Registar uma pessoa</span></span></button>
+    <form class="card procura" id="procura" role="search">
+      <label class="field__label" for="procura-termo">Procurar um inscrito</label>
+      <div class="procura__linha">
+        <input class="input" type="search" id="procura-termo" autocomplete="off" placeholder="Nome ou número de inscrição" />
+        <button class="btn btn--secondary" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>Procurar</button>
       </div>
-      <table class="table">
-        <thead><tr><th scope="col">N.º de inscrição</th><th scope="col">Nome completo</th><th scope="col">Data de registo</th></tr></thead>
-        <tbody data-recent></tbody>
-      </table>
-      <p class="table-note" data-nota role="status">A carregar…</p>
-    </section>
+    </form>
   </div>
 
-  <aside class="dashboard__side" aria-label="Painel lateral">
-    <section class="card" aria-labelledby="actions-title">
-      <div class="card__header"><h2 id="actions-title">Acções rápidas</h2></div>
-      <div class="card__body dashboard__actions">
-        <button class="action action--primary" type="button" data-route="inscricao"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg><span>Nova Inscrição<span class="action__hint">Registar um novo inscrito</span></span></button>
-        <button class="action" type="button" data-route="consulta"><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg><span>Consultar Inscritos<span class="action__hint">Pesquisar registos existentes</span></span></button>
-        <button class="action" type="button" data-route="comprovativos"><svg class="icon" aria-hidden="true"><use href="#i-file" /></svg><span>Comprovativos<span class="action__hint">Consultar documentos emitidos</span></span></button>
-      </div>
-    </section>
+  <section class="dashboard__stats" aria-label="Indicadores">
+    <article class="card stat">
+      <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg></span>
+      <p class="stat__label">Total de inscritos</p><p class="stat__value" data-stat="total"></p>
+    </article>
+    <article class="card stat">
+      <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-today" /></svg></span>
+      <p class="stat__label">Hoje</p><p class="stat__value" data-stat="today"></p>
+    </article>
+    <article class="card stat">
+      <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg></span>
+      <p class="stat__label">Este mês</p><p class="stat__value" data-stat="month"></p>
+    </article>
+    <article class="card stat">
+      <span class="stat__icon"><svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg></span>
+      <p class="stat__label">Última inscrição</p><p class="stat__value" data-stat="last"></p><p class="stat__note" data-stat="lastNote"></p>
+    </article>
+  </section>
 
-    <section class="card" aria-labelledby="summary-title">
-      <div class="card__header"><h2 id="summary-title">Resumo administrativo</h2></div>
-      <dl class="summary">
-        <div><dt>Unidade (CAP)</dt><dd data-summary="cap"></dd></div>
-        <div><dt>Origem dos dados</dt><dd>Base de dados local</dd></div>
-      </dl>
-    </section>
-  </aside>
+  <section class="card" aria-labelledby="recent-title">
+    <div class="card__header"><h2 id="recent-title">Últimas inscrições</h2></div>
+    <table class="table">
+      <thead><tr><th scope="col">Nome completo</th><th scope="col">N.º de inscrição</th><th scope="col">Data</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
+      <tbody data-recent></tbody>
+    </table>
+    <p class="table-note" data-nota role="status">A carregar…</p>
+  </section>
 </div>

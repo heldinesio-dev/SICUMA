@@ -7,3 +7,4 @@ img, svg { display: block; max-width: 100%; }
 table { border-collapse: collapse; width: 100%; }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

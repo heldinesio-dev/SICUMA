@@ -2,33 +2,38 @@
   <section id="vista-lista" aria-label="Lista de inscritos">
     <form class="card toolbar" id="filtros" role="search" novalidate>
       <div class="field toolbar__search">
-        <label class="field__label" for="termo">Pesquisar</label>
-        <input class="input" type="search" id="termo" autocomplete="off" placeholder="Nome ou número de inscrição" />
+        <label class="field__label" for="termo">Procurar por nome ou número</label>
+        <input class="input input--grande" type="search" id="termo" autocomplete="off" placeholder="Por exemplo: Maria, ou 00012" />
       </div>
-      <fieldset class="field chips">
-        <legend class="field__label">Condição</legend>
-        <div class="chips__group">
-          <label class="chip"><input type="radio" name="condicao" value="todos" checked /><span>Todos</span></label>
-          <label class="chip"><input type="radio" name="condicao" value="estudantes" /><span>Estudantes</span></label>
-          <label class="chip"><input type="radio" name="condicao" value="nao-estudantes" /><span>Não estudantes</span></label>
+      <details class="mais" id="mais-filtros">
+        <summary class="btn btn--secondary"><span id="mais-texto">Mais filtros</span></summary>
+        <div class="mais__campos">
+          <fieldset class="field chips">
+            <legend class="field__label">Estudante?</legend>
+            <div class="chips__group">
+              <label class="chip"><input type="radio" name="condicao" value="todos" checked /><span>Todos</span></label>
+              <label class="chip"><input type="radio" name="condicao" value="estudantes" /><span>Estudantes</span></label>
+              <label class="chip"><input type="radio" name="condicao" value="nao-estudantes" /><span>Não estudantes</span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label class="field__label" for="de">Registado desde</label>
+            <input class="input" type="date" id="de" />
+          </div>
+          <div class="field">
+            <label class="field__label" for="ate">Registado até</label>
+            <input class="input" type="date" id="ate" />
+          </div>
+          <div class="field">
+            <label class="field__label" for="ordem">Ordenar por</label>
+            <select class="input" id="ordem">
+              <option value="recentes">Mais recentes</option>
+              <option value="antigos">Mais antigos</option>
+            </select>
+          </div>
         </div>
-      </fieldset>
-      <div class="field">
-        <label class="field__label" for="de">Inscrito de</label>
-        <input class="input" type="date" id="de" />
-      </div>
-      <div class="field">
-        <label class="field__label" for="ate">até</label>
-        <input class="input" type="date" id="ate" />
-      </div>
-      <div class="field">
-        <label class="field__label" for="ordem">Ordenar por</label>
-        <select class="input" id="ordem">
-          <option value="recentes">Data: mais recente</option>
-          <option value="antigos">Data: mais antiga</option>
-        </select>
-      </div>
-      <button class="btn btn--ghost toolbar__limpar" type="button" id="btn-limpar-filtros">Limpar filtros</button>
+      </details>
+      <button class="btn btn--ghost toolbar__limpar" type="button" id="btn-limpar-filtros" hidden>Limpar filtros</button>
     </form>
 
     <section class="card results" aria-labelledby="res-titulo">
@@ -36,7 +41,7 @@
         <h2 id="res-titulo">Resultados <span class="text-muted" id="res-total"></span></h2>
       </div>
       <table class="table">
-        <thead><tr><th scope="col">Inscrito</th><th scope="col">N.º de inscrição</th><th scope="col">Data de inscrição</th><th scope="col">Estudante</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
+        <thead><tr><th scope="col">Nome completo</th><th scope="col">N.º de inscrição</th><th scope="col">Data</th><th scope="col">Estudante</th><th scope="col"><span class="visually-hidden">Acção</span></th></tr></thead>
         <tbody id="res-corpo"></tbody>
       </table>
       <p class="results__vazio" id="res-vazio" role="status" hidden></p>
@@ -50,7 +55,7 @@
 
   <section id="vista-detalhe" class="detalhe" aria-label="Detalhes do inscrito" hidden></section>
 
-  <dialog id="dlg-ficha" class="dialog dialog--wide" aria-label="Ficha de inscrição">
+  <dialog id="dlg-ficha" class="dialog dialog--wide" aria-label="Comprovativo de Cadastro">
     <div id="dlg-ficha-corpo"></div>
     <form method="dialog" class="dialog__actions">
       <button class="btn btn--primary" value="fechar">Fechar</button>
